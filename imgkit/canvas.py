@@ -194,7 +194,7 @@ class Canvas(QWidget):
         self._moving = False
         self.update()
 
-    def fit(self, margin=24):
+    def fit(self, margin=48):
         if self.doc is None:
             return
         self.zoom = max(0.02, min(16.0, min((self.width() - margin * 2) / self.doc.w, (self.height() - margin * 2) / self.doc.h, 8.0)))
@@ -228,16 +228,38 @@ class Canvas(QWidget):
         self.viewChanged.emit()
 
     # ---- painting
+    channel_view = None                    # Channels panel: 0 red, 1 green, 2 blue, 3 alpha (grey), None = all
+
+    def _shown(self, d):
+        img = d.merged()
+        ch = self.channel_view
+        if ch is None:
+            return img
+        key = (img.cacheKey(), ch)
+        if getattr(self, "_ch_key", None) != key:
+            from . import arr
+            a = arr.to_array(img)
+            self._ch_img = arr.from_mask(a[..., ch].copy()).convertToFormat(arr.PM)
+            self._ch_key = key
+        return self._ch_img
+
     def paintEvent(self, ev):
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor("#3D3A3F"))
+        p.fillRect(self.rect(), QColor("#2A2440"))          # the desk (prototype)
         d = self.doc
         if d is None:
-            p.setPen(QColor("#A099A5"))
+            p.setPen(QColor("#9C8FB5"))
             p.drawText(self.rect(), Qt.AlignCenter, "Open a picture or make a new one\nFile > New (Ctrl+N)   File > Open (Ctrl+O)")
             return
         target = QRectF(self.offset.x(), self.offset.y(), d.w * self.zoom, d.h * self.zoom)
-        p.fillRect(QRectF(target.left() + 4, target.top() + 4, target.width(), target.height()), QColor(0, 0, 0, 70))
+        p.save()                                              # soft shadow under the picture (0 10px 40px)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        for k in range(10, 0, -1):
+            g = k * 3.6
+            p.setBrush(QColor(0, 0, 0, 8))
+            p.drawRoundedRect(target.adjusted(-g, -g + 10, g, g + 10), g, g)
+        p.restore()
         p.save()
         p.setClipRect(target.intersected(QRectF(self.rect())))
         p.setBrushOrigin(target.topLeft())
@@ -247,7 +269,7 @@ class Canvas(QWidget):
         src = target.intersected(QRectF(self.rect()))
         sx0, sy0 = (src.left() - target.left()) / self.zoom, (src.top() - target.top()) / self.zoom
         sw, sh = src.width() / self.zoom, src.height() / self.zoom
-        p.drawImage(src, d.merged(), QRectF(sx0, sy0, sw, sh))
+        p.drawImage(src, self._shown(d), QRectF(sx0, sy0, sw, sh))
         p.restore()
         p.setRenderHint(QPainter.Antialiasing)
         if self.zoom >= 8:
@@ -262,9 +284,6 @@ class Canvas(QWidget):
             pen.setDashOffset(self._ants / 2.0)
             p.setPen(pen)
             p.drawPath(path)
-        p.setPen(QPen(QColor(255, 255, 255, 90), 1))
-        p.setBrush(Qt.NoBrush)
-        p.drawRect(target)
         self._tool.overlay(self, p)
 
     def _pixel_grid(self, p, target):

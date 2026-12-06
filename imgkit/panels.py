@@ -2,7 +2,8 @@
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QColor, QFont, QIcon, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QMenu, QGroupBox, QMessageBox, QCheckBox, QColorDialog, QComboBox, QFontComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QPushButton, QSlider, QSpinBox, QToolButton, QVBoxLayout, QWidget)
+                               QListWidget, QListWidgetItem, QPushButton, QSlider, QSpinBox, QStyle, QStyledItemDelegate, QToolButton, QVBoxLayout,
+                               QWidget)
 
 from . import adjlayers, fx, ops, render
 from .doc import BLEND
@@ -236,12 +237,87 @@ class ColorPanel(QWidget):
             self.s.set(fg=c)
 
 
+class LayerRow(QStyledItemDelegate):
+    """a layer as in the prototype: small picture, name, a tick on the right (click it = show / hide);
+    the active layer has the amber tint"""
+    H = 40
+
+    def sizeHint(self, opt, idx):
+        return QSize(opt.rect.width(), self.H + 6)
+
+    def paint(self, p, opt, idx):
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(opt.rect).adjusted(0, 3, -1, -3)
+        sel = bool(opt.state & QStyle.State_Selected)
+        if sel:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 179, 71, 41))
+            p.drawRoundedRect(r, 8, 8)
+        elif opt.state & QStyle.State_MouseOver:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 13))
+            p.drawRoundedRect(r, 8, 8)
+        x = r.left() + 10
+        ic = idx.data(Qt.DecorationRole)
+        if isinstance(ic, QIcon) and not ic.isNull():
+            sz = ic.availableSizes()
+            pm = ic.pixmap(sz[0] if sz else QSize(44, 44))
+            box = QRectF(x, r.center().y() - 12, 34, 24)
+            sc = min(box.width() / max(1, pm.width()), box.height() / max(1, pm.height()))
+            w, h = pm.width() * sc, pm.height() * sc
+            t = QRectF(box.center().x() - w / 2, box.center().y() - h / 2, w, h)
+            from PySide6.QtGui import QPainterPath
+            path = QPainterPath()
+            path.addRoundedRect(t, 3, 3)
+            p.setClipPath(path)
+            p.drawPixmap(t, pm, QRectF(pm.rect()))
+            p.setClipping(False)
+        x += 34 + 10
+        vis = idx.data(Qt.CheckStateRole)
+        on = vis is None or Qt.CheckState(vis) == Qt.Checked
+        f = QFont(opt.font)
+        f.setPixelSize(13)
+        p.setFont(f)
+        col = QColor("#FFD08A") if sel else QColor("#F3EAF7")
+        if not on:
+            col.setAlpha(120)
+        p.setPen(col)
+        tr = QRectF(x, r.top(), r.right() - 34 - x, r.height())
+        txt = p.fontMetrics().elidedText(str(idx.data(Qt.DisplayRole) or "").strip(), Qt.ElideRight, int(tr.width()))
+        p.drawText(tr, Qt.AlignVCenter | Qt.AlignLeft, txt)
+        if vis is not None:
+            cx, cy = r.right() - 17, r.center().y()
+            pen = QPen(QColor("#F3EAF7") if on else QColor(255, 255, 255, 60), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+            p.setPen(pen)
+            if on:
+                p.drawPolyline([QPointF(cx - 5, cy), QPointF(cx - 1.5, cy + 3.5), QPointF(cx + 5, cy - 3.5)])
+            else:
+                p.drawLine(QPointF(cx - 4, cy), QPointF(cx + 4, cy))
+        p.restore()
+
+    def editorEvent(self, ev, model, opt, idx):
+        from PySide6.QtCore import QEvent
+        if ev.type() in (QEvent.MouseButtonRelease, QEvent.MouseButtonDblClick) and ev.button() == Qt.LeftButton \
+                and ev.position().x() > opt.rect.right() - 34 and idx.data(Qt.CheckStateRole) is not None:
+            if ev.type() == QEvent.MouseButtonRelease:
+                cur = Qt.CheckState(idx.data(Qt.CheckStateRole))
+                model.setData(idx, Qt.Unchecked if cur == Qt.Checked else Qt.Checked, Qt.CheckStateRole)
+            return True
+        return False
+
+
 class LayersPanel(QWidget):
     def __init__(self, get_doc):
         super().__init__()
         self.get_doc = get_doc
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(6, 6, 6, 6)
+        lay0 = QVBoxLayout(self)
+        lay0.setContentsMargins(0, 0, 0, 0)
+        lay0.setSpacing(0)
+        # blend, opacity, lock, the buttons and the mask / fx / clip / adjustment rows live in the right-click menu
+        # of a layer and in the Add button now (prototype); the widgets stay as the place the actions come from
+        self.more = QWidget()
+        lay = QVBoxLayout(self.more)
         top = QHBoxLayout()
         self.blend = QComboBox()
         for k, n in BLEND:
@@ -265,8 +341,15 @@ class LayersPanel(QWidget):
         orow.addWidget(self.op_lbl)
         lay.addLayout(orow)
         self.list = QListWidget()
-        self.list.setIconSize(QSize(44, 44))
-        self.list.setSpacing(1)
+        self.list.setIconSize(QSize(34, 24))
+        self.list.setSpacing(0)
+        self.list.setItemDelegate(LayerRow(self.list))
+        self.list.setFrameShape(QListWidget.NoFrame)
+        self.list.setStyleSheet("/*dg-keep*/QListWidget{background:transparent; border:none; outline:0;}")
+        self.list.viewport().setAutoFillBackground(False)
+        self.list.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.list.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.list.customContextMenuRequested.connect(self._menu)
         self.list.currentRowChanged.connect(self._select)
         self.list.itemClicked.connect(self._clicked)
         self.list.itemChanged.connect(self._vis)
@@ -274,7 +357,8 @@ class LayersPanel(QWidget):
         self.list.setDragDropMode(QAbstractItemView.InternalMove)       # drag a layer up or down
         self.list.setDefaultDropAction(Qt.MoveAction)
         self.list.model().rowsMoved.connect(self._moved)
-        lay.addWidget(self.list, 1)
+        lay0.addWidget(self.list, 1)
+        self.more.hide()
         row = QHBoxLayout()
         self.buttons = {}
         for key, txt, tip in (("new", "＋", "New layer"), ("dup", "⧉", "Duplicate"), ("up", "▲", "Move up"), ("down", "▼", "Move down"),
@@ -383,6 +467,82 @@ class LayersPanel(QWidget):
             self.window().state.set(fg=QColor("#000000"), bg=QColor("#FFFFFF"))     # black hides, white shows
         d.changed(None)
         self.rebuild()
+
+    # ---- the right-click menu of a layer, and the Add button (everything the old button rows did)
+    def _opacity(self, v):
+        d = self.get_doc()
+        L = d.layer() if d else None
+        if L is not None:
+            with d.edit("Layer opacity"):
+                L.opacity = v / 100.0
+
+    def _opacity_other(self):
+        from PySide6.QtWidgets import QInputDialog
+        d = self.get_doc()
+        L = d.layer() if d else None
+        if L is None:
+            return
+        v, ok = QInputDialog.getInt(self, "Layer opacity", "Opacity (%):", int(round(L.opacity * 100)), 0, 100)
+        if ok:
+            self._opacity(v)
+
+    def _set_blend(self, key):
+        d = self.get_doc()
+        L = d.layer() if d else None
+        if L is not None:
+            with d.edit("Blend mode"):
+                L.blend = key
+
+    def fill_add_menu(self, m):
+        m.addAction("New layer", lambda: self._do(ops.add_layer))
+        m.addAction("Duplicate layer", lambda: self._do(ops.duplicate_layer))
+        am = m.addMenu("Adjustment layer")
+        for kind, (nm, _sp, _fn) in adjlayers.KINDS.items():
+            am.addAction(nm + ("…" if _sp else ""), lambda kind=kind: self._add_adj(kind))
+        m.addMenu(self.mask_btn.menu()).setText("Layer mask")
+        m.addAction("Layer style (fx)…", self._style)
+        return m
+
+    def _menu(self, pos):
+        d = self.get_doc()
+        if d is None:
+            return
+        it = self.list.itemAt(pos)
+        if it is not None:
+            i = it.data(Qt.UserRole)
+            if i != d.active:
+                d.set_active(i)
+                self.rebuild()
+        L = d.layer()
+        m = QMenu(self)
+        self.fill_add_menu(m)
+        if L is not None:
+            m.addSeparator()
+            m.addAction("Rename…", lambda: self._rename(self.list.currentItem()) if self.list.currentItem() else None)
+            bm = m.addMenu("Blend mode")
+            for k, n in BLEND:
+                a = bm.addAction(n, lambda k=k: self._set_blend(k))
+                a.setCheckable(True)
+                a.setChecked(L.blend == k)
+            om = m.addMenu(f"Opacity  ({int(round(L.opacity * 100))} %)")
+            for v in (100, 75, 50, 25):
+                om.addAction(f"{v} %", lambda v=v: self._opacity(v))
+            om.addAction("Other…", self._opacity_other)
+            a = m.addAction("Lock layer", lambda: self.lock.setChecked(not L.locked))
+            a.setCheckable(True)
+            a.setChecked(L.locked)
+            a = m.addAction("Clipping mask (Ctrl+Alt+G)", lambda: self._do(ops.toggle_clip))
+            if L._mask is not None:
+                a = m.addAction("Paint on the mask", lambda: self.edit_mask.setChecked(not self.edit_mask.isChecked()))
+                a.setCheckable(True)
+                a.setChecked(bool(L.edit_mask))
+            m.addSeparator()
+            m.addAction("Move up", lambda: self._do(lambda dd: ops.move_layer(dd, 1)))
+            m.addAction("Move down", lambda: self._do(lambda dd: ops.move_layer(dd, -1)))
+            m.addAction("Merge down", lambda: self._do(ops.merge_down))
+            m.addSeparator()
+            m.addAction("Delete layer", lambda: self._do(ops.delete_layer))
+        m.exec(self.list.viewport().mapToGlobal(pos))
 
     def rebuild(self):
         d = self.get_doc()
@@ -634,7 +794,7 @@ class OptionsBar(QWidget):
         self.hint = QLabel("")
         self.hint.setStyleSheet("color:#6A7A72;")
         self.hint.setMaximumWidth(360)
-        lay.addWidget(self.hint)
+        self.hint.hide()                 # the tip is the bar's tooltip now (one slim row, like the prototype)
         self.show_for("brush")
         state.changed.connect(lambda n: n == "tool" and self.show_for(state.tool))
 
@@ -874,3 +1034,4 @@ class OptionsBar(QWidget):
         for k, w in self.W.items():
             w.setVisible(k in want)
         self.hint.setText(self.HINT.get(tool, ""))
+        self.setToolTip(self.HINT.get(tool, ""))

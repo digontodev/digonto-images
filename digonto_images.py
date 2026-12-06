@@ -6,17 +6,20 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from PySide6.QtCore import QPointF, QRect, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QActionGroup, QColor, QImage, QKeySequence, QPainter, QPixmap
+from PySide6.QtCore import QPoint, QPointF, QRect, QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QActionGroup, QColor, QCursor, QFont, QIcon, QImage, QKeySequence, QPainter, QPixmap
 from PySide6.QtWidgets import (QApplication, QDialog, QDockWidget, QHBoxLayout, QFileDialog, QInputDialog, QLabel, QMainWindow, QMessageBox, QTabBar,
                                QToolBar, QToolButton, QVBoxLayout, QWidget)
 
+import numpy as np
 import digonto_ui as ui
 from imgkit import __version__ as VERSION
 from imgkit import adjlayers, adjust, arr, dialogs, filters, fileio, fx, ops
 from imgkit.canvas import Canvas
 from imgkit.doc import Document, Layer
 from imgkit.panels import ColorPanel, HistoryPanel, LayersPanel, Navigator, OptionsBar
+from imgkit.quickadjust import QuickAdjust
+from imgkit import pro
 from imgkit.select import Selection
 from imgkit.state import State
 from imgkit.toolpanel import PropertiesPanel, ToolsPanel
@@ -41,25 +44,44 @@ class Main(QMainWindow):
         self.untitled = 0
         self.canvas = Canvas(self.state)
         self.canvas.info.connect(self._info)
-        self.canvas.message.connect(lambda m: self.statusBar().showMessage(m, 4000))
+        self.canvas.message.connect(lambda m: self.toast(m, 4000))
         self.canvas.textRequested.connect(self.new_text)
         self.canvas.textEditRequested.connect(self.edit_text)
         self.setAcceptDrops(True)
 
+        self._dgf = getattr(ui, "_dg_frame", None)          # the shared Digonto look (tabs, tool bar, About)
         self.tabs = QTabBar()
-        self.tabs.setTabsClosable(True)
+        self.tabs.setObjectName("dgDocs")
         self.tabs.setExpanding(False)
-        self.tabs.setDocumentMode(True)
+        self.tabs.setDrawBase(False)
+        self.tabs.setUsesScrollButtons(True)
+        self.tabs.setStyleSheet("QTabBar#dgDocs::tab { margin-top: 8px; margin-right: 4px; padding: 1px 2px 1px 12px;"
+                                " min-width: 60px; max-width: 220px; }")
         self.tabs.currentChanged.connect(self._tab_changed)
-        self.tabs.tabCloseRequested.connect(self.close_tab)
+        tabs_row = QWidget()
+        trl = QHBoxLayout(tabs_row)
+        trl.setContentsMargins(10, 0, 10, 0)
+        trl.setSpacing(0)
+        trl.addWidget(self.tabs, 0, Qt.AlignBottom)
+        if self._dgf is not None:
+            self._dgf.snug_tabs(self.tabs)
+            trl.addWidget(self._dgf.new_tab_button(self.new_dialog, "New picture (Ctrl+N)"), 0, Qt.AlignBottom)
+        else:
+            self.tabs.setTabsClosable(True)
+            self.tabs.tabCloseRequested.connect(self.close_tab)
+        trl.addStretch(1)
+        self.tabs_row = tabs_row
         self.options = OptionsBar(self.state)
         self.options._stable()
+        self.options.setObjectName("dgOpts")
+        self.options.setAttribute(Qt.WA_StyledBackground, True)
+        self.options.setStyleSheet("/*dg-keep*/QWidget#dgOpts{background:transparent; border-bottom:1px solid rgba(255,255,255,0.10);}")
 
         work = QWidget()
         v = QVBoxLayout(work)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
-        v.addWidget(self.tabs)
+        v.addWidget(tabs_row)
         v.addWidget(self.canvas, 1)
         self.start = ui.StartScreen(
             "Photo editing with layers, selections and filters",
@@ -79,6 +101,7 @@ class Main(QMainWindow):
         # a window inside the window: the side panels dock here, so they start below the header too
         self.inner = QMainWindow()
         self.inner.setWindowFlags(Qt.Widget)
+        self.inner.setStyleSheet("/*dg-keep*/QMainWindow::separator{width:0px; height:0px;}")
         self.inner.setCentralWidget(body)
         body = self.inner
         hd = ui.make_header(APP_NAME, "Photo editing with layers, selections and filters", self.icon, self.about)
@@ -87,14 +110,15 @@ class Main(QMainWindow):
         cl.setContentsMargins(0, 0, 0, 0)
         cl.setSpacing(0)
         cl.addWidget(hd)
+        cl.addWidget(self._top_rail())
         cl.addWidget(self.options)          # the option bar spans the whole window; the side panels start below it
         cl.addWidget(body, 1)
         self.setCentralWidget(central)
 
         self._docks()
         self._menus()
-        self.status_lbl = QLabel("")
-        self.statusBar().addPermanentWidget(self.status_lbl)
+        self._toast = None
+        self.statusBar().hide()                 # the prototype has no status bar: short messages float over the picture
         self.refresh_timer = QTimer(self)
         self.refresh_timer.setSingleShot(True)
         self.refresh_timer.timeout.connect(self._refresh_panels)
@@ -104,29 +128,61 @@ class Main(QMainWindow):
 
     # ------------------------------------------------------------------ pieces
     def _toolbar(self):
-        self.tool_bar = ToolsPanel(self.state, self)
-        # the Digonto file icons sit at the top of the tool column (same order as every Digonto program)
-        from PySide6.QtWidgets import QFrame, QToolButton
-        lay = self.tool_bar.widget().layout()
-        self.file_buttons = {}
-        items = [("new", "new", "New picture (Ctrl+N)", self.new_dialog), ("open", "open", "Open (Ctrl+O)", self.open_dialog),
-                 ("save", "save", "Save project (Ctrl+S)", self.save), ("export", "export", "Export picture (Ctrl+E)", self.export),
-                 ("print", "print", "Print (Ctrl+P)", self.print_doc)]
-        for k, (key, kind, tip, fn) in enumerate(items):
-            b = QToolButton()
-            b.setIcon(ui.line_icon(kind, 22))
-            b.setIconSize(QSize(22, 22))
-            b.setFixedSize(40, 36)
-            b.setToolTip(tip)
-            b.setAutoRaise(True)
-            b.setStyleSheet("QToolButton{border:none; border-radius:5px;} QToolButton:hover{background:#EFE7F5;}")
-            b.clicked.connect(lambda _=False, f=fn: f())
-            lay.insertWidget(k, b)
-            self.file_buttons[key] = b
-        line = QFrame()
-        line.setFixedHeight(1)
-        line.setStyleSheet(f"background:{ui.LINE}; margin: 3px 4px;")
-        lay.insertWidget(len(items), line)
+        self.tool_bar = ToolsPanel(self.state, self)          # the tool column (left)
+
+    def _top_rail(self):
+        """the tool bar under the title bar (prototype): Open, Save, Undo, Redo ... size · zoom, Export, gear"""
+        def doc_do(fn):
+            return lambda: (fn(self.cur_doc()) if self.cur_doc() is not None else None)
+        self.rail = ui.Rail([("open", "open", "Open (Ctrl+O)", self.open_dialog), ("save", "save", "Save project (Ctrl+S)", self.save),
+                             ("undo", "undo", "Undo (Ctrl+Z)", doc_do(lambda d: d.undo())),
+                             ("redo", "redo", "Redo (Ctrl+Shift+Z)", doc_do(lambda d: d.redo())),
+                             ("export", "export", "Export picture (Ctrl+E)", self.export)],
+                            [("settings", "settings", "Menu", self.gear_menu)])
+        self.size_lbl = QLabel("")
+        self.size_lbl.setStyleSheet("/*dg-keep*/font-size:13px; color:#C9B6DA; padding:0 6px;")
+        if hasattr(self.rail, "_right"):
+            self.rail._right.insert(0, self.size_lbl)
+        self.file_buttons = self.rail.buttons
+        return self.rail
+
+    def gear_menu(self):
+        from PySide6.QtWidgets import QMenu
+        b = self.rail.buttons.get("settings")
+        m = QMenu(self)
+        m.addAction("New picture…", self.new_dialog)
+        m.addAction("Open…", self.open_dialog)
+        on = self.cur_doc() is not None
+        for txt, fn in (("Save project as…", self.save_as), ("Print…", self.print_doc)):
+            a = m.addAction(txt, fn)
+            a.setEnabled(on)
+        m.addSeparator()
+        wm = getattr(self, "windows_menu", None)
+        if wm is not None:
+            m.addMenu(wm)
+        m.addAction("Keyboard shortcuts", self.shortcuts)
+        m.addSeparator()
+        m.addAction("About Digonto Images", self.about)
+        if b is not None:
+            m.exec(b.mapToGlobal(b.rect().bottomRight()) - QPoint(m.sizeHint().width(), -4))
+        else:
+            m.exec(QCursor.pos())
+
+    def toast(self, text, ms=4000):
+        if self._toast is None:
+            self._toast = QLabel(self.canvas)
+            self._toast.setStyleSheet("/*dg-keep*/background:rgba(21,16,47,0.92); color:#F3EAF7; border:1px solid rgba(255,255,255,0.14);"
+                                      " border-radius:8px; padding:6px 10px; font-size:12.5px;")
+            self._toast_t = QTimer(self)
+            self._toast_t.setSingleShot(True)
+            self._toast_t.timeout.connect(self._toast.hide)
+        t = self._toast
+        t.setText(text)
+        t.adjustSize()
+        t.move(14, self.canvas.height() - t.height() - 14)
+        t.show()
+        t.raise_()
+        self._toast_t.start(max(2500, ms))
 
     def _dock(self, title, widget, area=Qt.RightDockWidgetArea, scroll=True):
         d = QDockWidget(title, self.inner)
@@ -144,32 +200,80 @@ class Main(QMainWindow):
         return d
 
     def _docks(self):
-        from PySide6.QtWidgets import QTabWidget
+        from PySide6.QtWidgets import QPushButton, QScrollArea
+        from PySide6.QtCore import QSettings
         self.navigator = Navigator(self.canvas)
         self.color_panel = ColorPanel(self.state)
         self.layers = LayersPanel(self.cur_doc)
         self.history = HistoryPanel(self.cur_doc)
         self.props = PropertiesPanel(self.cur_doc)
         self.props.text_hook = self.text_props
-        # Photoshop-style column: every panel is its own block (arrow on the right collapses it, drag the header to move it)
+        self.quick_adj = QuickAdjust(self.cur_doc)
+        # the other panels (Properties, Colour, History, Navigator) open under LAYERS from View > Windows or the gear
         self.stack = ui.PanelStack("Digonto", "Images")
         self.sections = {}
-
-        def section(title, w, minh):
+        qs = QSettings("Digonto", "Images")
+        self.channels = pro.ChannelsPanel(self.cur_doc, self.canvas)
+        for title, w in (("Properties", self.props), ("Colour", self.color_panel), ("History", self.history), ("Navigator", self.navigator.box),
+                         ("Channels", self.channels)):
             self.sections[title] = self.stack.add(title, w)
-        section("Navigator", self.navigator.box, 150)
-        section("Properties", self.props, 250)
-        section("Colour", self.color_panel, 300)
-        section("History", self.history, 200)
-        section("Layers", self.layers, 330)
+            if qs.value("panel2_" + title) is None:          # new look: closed until asked for
+                qs.setValue("panel2_" + title, "false")
         self.stack.restore()
         ui.shrinkable(self.stack)
-        self.layers.list.setMinimumHeight(170)
+        self.more_panels = QScrollArea()
+        self.more_panels.setWidgetResizable(True)
+        self.more_panels.setFrameShape(QScrollArea.NoFrame)
+        self.more_panels.setWidget(self.stack)
+        self.more_panels.setStyleSheet("/*dg-keep*/QScrollArea{background:transparent; border:none;}")
+
+        def title(t):
+            l = QLabel(t)
+            f = l.font()
+            f.setPixelSize(11)
+            f.setBold(True)
+            f.setLetterSpacing(QFont.PercentageSpacing, 108)
+            l.setFont(f)
+            l.setStyleSheet("/*dg-keep*/color:#BBA6CF;")
+            return l
+        side = QWidget()
+        side.setObjectName("dgImgSide")
+        side.setStyleSheet("/*dg-keep*/QWidget#dgImgSide{background:transparent; border-left:1px solid rgba(255,255,255,0.10);}")
+        sv = QVBoxLayout(side)
+        sv.setContentsMargins(14, 14, 14, 14)
+        sv.setSpacing(10)
+        sv.addWidget(title("ADJUST"))
+        sv.addWidget(self.quick_adj)
+        sv.addSpacing(4)
+        sv.addWidget(title("LAYERS"))
+        sv.addWidget(self.layers, 2)
+        sv.addWidget(self.more_panels, 3)
+        foot = QHBoxLayout()
+        foot.setSpacing(8)
+        self.add_btn = QPushButton("  Add")
+        self.add_btn.setIcon(self._dgf.stroke_icon("M12 5v14M5 12h14", 16, "#F3EAF7", 2.0) if self._dgf else QIcon())
+        self.add_btn.setToolTip("New layer, adjustment layer, mask, layer style")
+        self.add_btn.clicked.connect(lambda: self._pop(self.add_btn, self.layers.fill_add_menu))
+        self.filters_btn = QPushButton("  Filters")
+        self.filters_btn.setIcon(self._dgf.stroke_icon("M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", 16, "#F3EAF7", 2.0) if self._dgf else QIcon())
+        self.filters_btn.setToolTip("Blur, sharpen, noise, vignette, shadow …")
+        self.filters_btn.clicked.connect(lambda: self._pop(self.filters_btn, None, getattr(self, "filter_menu", None)))
+        for b in (self.add_btn, self.filters_btn):
+            b.setFixedHeight(32)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.setIconSize(QSize(16, 16))
+            foot.addWidget(b)
+        foot.addStretch(1)
+        sv.addLayout(foot)
+        self.side = side
+        self._more_visible()
         self.d_side = QDockWidget("Panels", self.inner)
         self.d_side.setObjectName("Panels")
         self.d_side.setTitleBarWidget(QWidget())
         self.d_side.setFeatures(QDockWidget.NoDockWidgetFeatures)
-        self.d_side.setWidget(ui.ScrollColumn(self.stack))
+        self.d_side.setWidget(side)
+        self.d_side.setFixedWidth(270)
         self.inner.addDockWidget(Qt.RightDockWidgetArea, self.d_side)
         self.d_tools = QDockWidget("Tools", self.inner)
         self.d_tools.setObjectName("Tools")
@@ -177,13 +281,21 @@ class Main(QMainWindow):
         self.d_tools.setTitleBarWidget(QWidget())          # no title bar, no moving: a plain column
         self.d_tools.setFeatures(QDockWidget.NoDockWidgetFeatures)
         self.inner.addDockWidget(Qt.LeftDockWidgetArea, self.d_tools)
-        self.inner.resizeDocks([self.d_side], [ui.dock_width_for(self.width(), self.stack.minimumSizeHint().width())], Qt.Horizontal)
         self.inner.resizeDocks([self.d_tools], [self.tool_bar.width()], Qt.Horizontal)
+        self.tool_bar.setStyleSheet(self.tool_bar.styleSheet() + " QScrollArea{border-right:1px solid rgba(255,255,255,0.10);}")
 
-    def resizeEvent(self, ev):
-        super().resizeEvent(ev)
-        if hasattr(self, "d_side"):          # side panels follow the window size
-            self.inner.resizeDocks([self.d_side], [ui.dock_width_for(self.width(), self.stack.minimumSizeHint().width())], Qt.Horizontal)
+    def _more_visible(self):
+        self.more_panels.setVisible(any(b.isVisibleTo(self.stack) for b in self.sections.values()))
+
+    def _pop(self, btn, fill=None, menu=None):
+        from PySide6.QtWidgets import QMenu
+        if menu is None:
+            menu = QMenu(self)
+            fill(menu)
+        if self.cur_doc() is None:
+            self.toast("Open or make a picture first.", 3000)
+            return
+        menu.exec(btn.mapToGlobal(btn.rect().topLeft()) - QPoint(0, menu.sizeHint().height() + 4))
 
     def act(self, menu, text, sc=None, fn=None, enabled_doc=True):
         a = QAction(text, self)
@@ -212,9 +324,16 @@ class Main(QMainWindow):
             fm.insertAction(first_exit, a)
             if needs:
                 self._doc_actions.append(a)
+        for text, fn, needs in (("Export CMYK JPEG (for print)…", self.export_cmyk, True), ("Batch process a folder…", self.batch, False)):
+            a = QAction(text, self)
+            a.triggered.connect(lambda _=False, fn=fn: fn())
+            fm.insertAction(first_exit, a)
+            if needs:
+                self._doc_actions.append(a)
         fm.insertSeparator(first_exit)
         # Edit
         em = mb.addMenu("Edit")
+        self._edit_menu = em
         self.a_undo = act(em, "Undo", "Ctrl+Z", lambda: self.cur_doc().undo())
         self.a_redo = act(em, "Redo", "Ctrl+Shift+Z", lambda: self.cur_doc().redo())
         self.a_redo.setShortcuts([QKeySequence("Ctrl+Shift+Z"), QKeySequence("Ctrl+Y")])
@@ -226,6 +345,7 @@ class Main(QMainWindow):
         clr.setShortcuts([QKeySequence("Delete"), QKeySequence("Backspace")])      # the Mac "delete" key is Backspace
         act(em, "Fill with front colour", "Alt+Backspace", self.fill_front)
         act(em, "Fill with back colour", "Ctrl+Backspace", self.fill_back)
+        act(em, "Content-aware fill", "Shift+F5", self.content_fill)
         em.addSeparator()
         act(em, "Layer via copy (or duplicate layer)", "Ctrl+J", lambda: ops.duplicate_or_copy(self.cur_doc()))
         act(em, "Layer via cut", "Ctrl+Shift+J", lambda: ops.new_from_selection(self.cur_doc(), True) or self._no_sel())
@@ -238,6 +358,7 @@ class Main(QMainWindow):
         act(sm, "Reselect", "Ctrl+Shift+D", lambda: self._reselect())
         act(sm, "Inverse", "Ctrl+Shift+I", lambda: self.sel_set(lambda d: d.selection.inverted() if d.selection is not None else None, "Invert selection"))
         act(sm, "Colour range…", None, self.colour_range)
+        act(sm, "Subject", None, self.select_subject)
         sm.addSeparator()
         act(sm, "Soft edge (feather)…", "Shift+F6", lambda: self.sel_num("Soft edge", "Radius (px)", 5, 1, 300, lambda s, n: s.feathered(n)))
         act(sm, "Grow…", None, lambda: self.sel_num("Grow", "Pixels", 5, 1, 200, lambda s, n: s.grown(n)))
@@ -255,6 +376,9 @@ class Main(QMainWindow):
         act(im, "Flip horizontal", None, lambda: ops.flip(self.cur_doc(), True))
         act(im, "Flip vertical", None, lambda: ops.flip(self.cur_doc(), False))
         act(im, "Rotate by any angle (straighten)…", None, self.straighten)
+        im.addSeparator()
+        act(im, "Perspective (layer)…", None, lambda: self.grid_transform("perspective"))
+        act(im, "Warp (layer)…", None, lambda: self.grid_transform("warp"))
         # Layer
         lm = mb.addMenu("Layer")
         act(lm, "New layer", "Ctrl+Shift+N", lambda: ops.add_layer(self.cur_doc()))
@@ -262,10 +386,11 @@ class Main(QMainWindow):
         act(lm, "Delete layer", None, lambda: ops.delete_layer(self.cur_doc()))
         act(lm, "Merge down (or merge group)", "Ctrl+E", lambda: ops.merge_down(self.cur_doc()))
         act(lm, "Convert to smart object", None, lambda: ops.to_smart(self.cur_doc()))
+        act(lm, "Remove background (layer mask)", None, self.remove_background)
         act(lm, "Rasterize layer", None, lambda: ops.rasterize(self.cur_doc()))
-        act(lm, "Group layers", "Ctrl+G", lambda: ops.group_layers(self.cur_doc()) or self.statusBar().showMessage("Groups inside groups are not possible yet", 3000))
+        act(lm, "Group layers", "Ctrl+G", lambda: ops.group_layers(self.cur_doc()) or self.toast("Groups inside groups are not possible yet", 3000))
         act(lm, "Ungroup layers", "Ctrl+Shift+G", lambda: ops.ungroup(self.cur_doc()))
-        act(lm, "Create / release clipping mask", "Ctrl+Alt+G", lambda: ops.toggle_clip(self.cur_doc()) or self.statusBar().showMessage("The bottom layer can't be clipped", 3000))
+        act(lm, "Create / release clipping mask", "Ctrl+Alt+G", lambda: ops.toggle_clip(self.cur_doc()) or self.toast("The bottom layer can't be clipped", 3000))
         lm.addSeparator()
         mk = lm.addMenu("Layer mask")
         self._doc_actions.append(mk.menuAction())
@@ -318,6 +443,9 @@ class Main(QMainWindow):
             lambda: self.quick("Gradient map", lambda a: adjust.gradient_map(a, arr.qcolor_rgba(self.state.fg)[:3], arr.qcolor_rgba(self.state.bg)[:3])))
         # Filter
         flm = mb.addMenu("Filter")
+        self.filter_menu = flm
+        act(flm, "Liquify…", "Ctrl+Shift+X", self.liquify)
+        flm.addSeparator()
         act(flm, "Gaussian blur…", None, dlg("Gaussian blur", [("r", "Radius", 1, 100, 8)], lambda a, r: filters.gaussian_blur(a, r), False))
         act(flm, "Motion blur…", None, dlg("Motion blur", [("length", "Length", 2, 200, 25), ("angle", "Angle", -90, 90, 0)],
                                             lambda a, length, angle: filters.motion_blur(a, length, angle), False))
@@ -346,22 +474,25 @@ class Main(QMainWindow):
         ta.setText("Side panels (all)")
         vm.addAction(ta)
         wm = vm.addMenu("Windows")                      # turn single panels on and off
+        self.windows_menu = wm
         from PySide6.QtCore import QSettings
         qs = QSettings("Digonto", "Images")
         for title, box in list(self.sections.items()) + [("Tools", self.d_tools)]:
             a = QAction(title, self, checkable=True)
-            on = str(qs.value("panel_" + title, "true")).lower() != "false"
+            on = str(qs.value(("panel_" if title == "Tools" else "panel2_") + title, "true")).lower() != "false"
             a.setChecked(on)
             box.setVisible(on)
 
             def toggle(checked, b=box, t=title):
                 b.setVisible(checked)
-                QSettings("Digonto", "Images").setValue("panel_" + t, "true" if checked else "false")
+                QSettings("Digonto", "Images").setValue(("panel_" if t == "Tools" else "panel2_") + t, "true" if checked else "false")
+                self._more_visible()
             a.toggled.connect(toggle)
             ps_key = {"Layers": "F7", "Colour": "F6", "History": "Alt+F9"}.get(title)     # Photoshop's panel keys
             if ps_key:
                 a.setShortcut(ps_key)
             wm.addAction(a)
+        self._more_visible()
         wm.addSeparator()
         wm.addAction(QAction("Show all panels", self, triggered=lambda: [x.setChecked(True) for x in wm.actions() if x.isCheckable()]))
         hm = mb.addMenu("Help")
@@ -373,18 +504,32 @@ class Main(QMainWindow):
         i = self.tabs.currentIndex()
         return self.docs[i] if 0 <= i < len(self.docs) else None
 
-    def _info(self, t):
-        self.status_lbl.setText(t)
+    def _info(self, t=""):
+        """the tool bar's 'W × H · zoom' (prototype); while the mouse is over the picture: where it is"""
+        d = self.cur_doc()
+        if d is None:
+            self.size_lbl.setText("")
+            return
+        zoom = f"{self.canvas.zoom * 100:.0f}%"
+        if t.startswith("x "):
+            parts = t.split()
+            self.size_lbl.setText(f"x {parts[1]}  y {parts[3]} · {zoom}")
+            self.size_lbl.setToolTip(t)
+        else:
+            self.size_lbl.setText(f"{d.w} × {d.h} · {zoom}")
+            self.size_lbl.setToolTip("")
 
     def _no_sel(self):
-        self.statusBar().showMessage("Make a selection first (Select or Wand tool).", 4000)
+        self.toast("Make a selection first (Select or Wand tool).", 4000)
 
     def _enable(self):
         on = self.cur_doc() is not None
         for a in self._doc_actions:
             a.setEnabled(on)
-        for k in ("save", "export", "print"):
-            self.file_buttons[k].setEnabled(on)
+        for k in ("save", "export", "undo", "redo"):
+            if k in self.file_buttons:
+                self.file_buttons[k].setEnabled(on)
+        self.tabs_row.setVisible(on)
         if on:
             self.centre.setCurrentIndex(1)
         else:
@@ -405,7 +550,11 @@ class Main(QMainWindow):
         self.docs.append(doc)
         doc.on_change(self._schedule)
         i = self.tabs.addTab(title or os.path.basename(doc.path) or "Untitled")
+        if self._dgf is not None:          # our x in the tab's top-right corner
+            self.tabs.setTabButton(i, QTabBar.RightSide, self._dgf.CornerClose(
+                lambda _=False, d=doc: self.close_tab(self.docs.index(d)) if d in self.docs else None))
         self.tabs.setCurrentIndex(i)
+        QTimer.singleShot(60, lambda d=doc: self.canvas.fit() if self.cur_doc() is d else None)   # fit once the window has its size
         self._enable()
 
     def _tab_changed(self, i):
@@ -413,6 +562,7 @@ class Main(QMainWindow):
         self.canvas.set_doc(d)
         self._refresh_panels()
         self._enable()
+        self._info()
 
     def _schedule(self):
         self.refresh_timer.start(120)
@@ -423,6 +573,13 @@ class Main(QMainWindow):
         self.history.rebuild()
         self.navigator.refresh()
         self.props.refresh()
+        self.quick_adj.refresh()
+        if self.channels.isVisible():
+            self.channels.refresh()
+        if self._dgf is not None and getattr(self, "_dg_frame", None) is not None:
+            nm = (os.path.basename(d.path) if d.path else getattr(d, "title", "Untitled")) if d is not None else ""
+            self._dg_frame.set_subtitle(("· " + nm + (" *" if d.dirty else "")) if d is not None else "")
+        self._info()
         for i, dd in enumerate(self.docs):
             name = os.path.basename(dd.path) if dd.path else getattr(dd, "title", "Untitled")
             self.tabs.setTabText(i, name + (" *" if dd.dirty else ""))
@@ -489,7 +646,7 @@ class Main(QMainWindow):
             QMessageBox.warning(self, APP_NAME, f"Could not save.\n\n{e}")
             return
         ui.add_recent(SLUG, p)
-        self.statusBar().showMessage("Saved " + p, 4000)
+        self.toast("Saved " + p, 4000)
         self._refresh_panels()
 
     def print_doc(self):
@@ -531,7 +688,7 @@ class Main(QMainWindow):
             QMessageBox.warning(self, APP_NAME, f"Could not export.\n\n{e}")
             return
         ui.add_recent(SLUG, p)
-        self.statusBar().showMessage("Exported " + p, 5000)
+        self.toast("Exported " + p, 5000)
 
     def close_tab(self, i):
         if not (0 <= i < len(self.docs)):
@@ -608,7 +765,7 @@ class Main(QMainWindow):
     def paste(self):
         img = QApplication.clipboard().image()
         if img.isNull():
-            self.statusBar().showMessage("Nothing to paste.", 3000)
+            self.toast("Nothing to paste.", 3000)
             return
         if self.cur_doc() is None:
             d = Document(img.width(), img.height(), None)
@@ -785,7 +942,7 @@ class Main(QMainWindow):
         d = self.cur_doc()
         L = d.layer()
         if L is None or not L.text:
-            self.statusBar().showMessage("Select a text layer first.", 4000)
+            self.toast("Select a text layer first.", 4000)
             return
         if not ui.warn_missing_font(self, L.text.get("font")):
             return
@@ -811,10 +968,129 @@ class Main(QMainWindow):
             "<b>Layers</b>: Ctrl+J layer via copy, Ctrl+Shift+N new layer, Ctrl+Shift+E merge down<br>"
             "<b>File</b>: Ctrl+S save project (.dimg keeps layers), Ctrl+E export PNG / JPG / WebP"))
 
+    # ---- Photoshop extras (imgkit/pro.py)
+    def _layer_ok(self, need_sel=False):
+        d = self.cur_doc()
+        L = d.layer() if d is not None else None
+        if L is None or L.locked or L.adj or getattr(L, "is_group", False):
+            self.toast("Choose a normal (unlocked) picture layer first.", 3500)
+            return None, None
+        if need_sel and d.selection is None:
+            self.toast("Select the part to fill first (lasso or rectangle around it).", 4000)
+            return None, None
+        return d, L
+
+    def content_fill(self):
+        d, L = self._layer_ok(True)
+        if d is None:
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            a = arr.to_array(L.image)
+            h, w = a.shape[:2]
+            m = np.zeros((h, w), np.uint8)
+            x0, y0 = max(0, L.x), max(0, L.y)
+            x1, y1 = min(d.w, L.x + w), min(d.h, L.y + h)
+            if x1 > x0 and y1 > y0:
+                m[y0 - L.y:y1 - L.y, x0 - L.x:x1 - L.x] = d.selection.mask[y0:y1, x0:x1]
+            res = pro.content_fill(a, m)
+            with d.edit("Content-aware fill", [L]):
+                L.image = arr.from_array(res)
+                L.text = None if L.text else L.text
+        finally:
+            QApplication.restoreOverrideCursor()
+
+    def _subject(self, d):
+        a = arr.to_array(d.merged())
+        return pro.subject_mask(a)
+
+    def select_subject(self):
+        d = self.cur_doc()
+        if d is None:
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            m = self._subject(d)
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.sel_set(lambda dd: Selection(m), "Select subject")
+
+    def remove_background(self):
+        d, L = self._layer_ok()
+        if d is None:
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            m = self._subject(d)
+        finally:
+            QApplication.restoreOverrideCursor()
+        old = d.selection
+        d.selection = Selection(m)
+        ops.add_mask(d, "selection")
+        d.selection = old
+        self.toast("Background hidden with a layer mask. Paint on the mask (white / black) to fix the edge.", 6000)
+
+    def liquify(self):
+        d, L = self._layer_ok()
+        if d is None:
+            return
+        dlg = pro.LiquifyDialog(self, L)
+        if dlg.exec():
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            try:
+                res = dlg.result_array()
+                with d.edit("Liquify", [L]):
+                    L.image = arr.from_array(res)
+                    L.text = None if L.text else L.text
+            finally:
+                QApplication.restoreOverrideCursor()
+
+    def grid_transform(self, mode):
+        d, L = self._layer_ok()
+        if d is None:
+            return
+        dlg = pro.GridTransformDialog(self, L, mode)
+        if dlg.exec():
+            img, dx, dy = dlg.result()
+            with d.edit("Perspective" if mode == "perspective" else "Warp", [L]):
+                L.image = img
+                L.x, L.y = L.x + dx, L.y + dy
+                L.text = None if L.text else L.text
+            d.invalidate()
+            d.changed()
+
+    def export_cmyk(self):
+        d = self.cur_doc()
+        if d is None:
+            return
+        base = os.path.splitext(os.path.basename(d.path))[0] if d.path else "picture"
+        p, _ = QFileDialog.getSaveFileName(self, "Export CMYK JPEG", base + "-cmyk.jpg", "JPEG (*.jpg)")
+        if not p:
+            return
+        try:
+            pro.save_cmyk_jpeg(d, p)
+            self.toast("Saved in CMYK: " + os.path.basename(p), 4000)
+        except Exception as e:
+            QMessageBox.warning(self, APP_NAME, str(e))
+
+    def batch(self):
+        dlg = pro.BatchDialog(self)
+        if not dlg.exec():
+            return
+        if not dlg.src or not dlg.dst:
+            QMessageBox.information(self, "Batch", "Choose both folders.")
+            return
+        n = pro.run_batch(self, dlg)
+        self.toast(f"Batch: {n} picture(s) saved.", 5000)
+
     def about(self):
-        QMessageBox.about(self, f"About {APP_NAME}", f"<h3>{APP_NAME} {VERSION}</h3><p>Layers, selections, brushes, adjustments and filters.<br>"
-                          "Projects are saved as .dimg (a zip with one PNG per layer). Export to PNG, JPG, WebP, BMP and ICO.</p>"
-                          "<p>Part of the Digonto family of programs.</p>")
+        html = ("<p>Layers, selections, brushes, adjustments and filters.</p>"
+                "<p>Projects are saved as .dimg (a zip with one PNG per layer). Export to PNG, JPG, WebP, BMP and ICO.</p>"
+                "<p>Part of the Digonto family of programs.</p>")
+        if self._dgf is not None and hasattr(self._dgf, "about_window"):
+            self._dgf.about_window(self, APP_NAME, VERSION, html, self.icon)
+        else:
+            QMessageBox.about(self, f"About {APP_NAME}", f"<h3>{APP_NAME} {VERSION}</h3>" + html)
 
 
 def main():

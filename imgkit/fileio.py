@@ -9,7 +9,9 @@ from PySide6.QtGui import QColor, QImage, QImageReader, QImageWriter, QPainter
 from . import arr
 from .doc import Document, Layer
 
-OPEN_FILTER = ("Pictures and projects (*.dimg *.pimg *.psd *.png *.jpg *.jpeg *.webp *.bmp *.gif *.ico *.tga *.svg);;"
+OPEN_FILTER = ("Pictures and projects (*.dimg *.pimg *.psd *.png *.jpg *.jpeg *.webp *.bmp *.gif *.ico *.tga *.svg *.tif *.tiff "
+               "*.cr2 *.cr3 *.nef *.nrw *.arw *.dng *.orf *.rw2 *.raf *.pef *.srw);;"
+               "Camera RAW (*.cr2 *.cr3 *.nef *.nrw *.arw *.dng *.orf *.rw2 *.raf *.pef *.srw);;"
                "Digonto Images project (*.dimg *.pimg);;Photoshop (*.psd);;All files (*)")
 EXPORT_TYPES = [("PNG (lossless, optimised)", "png"), ("JPEG (smallest photos)", "jpg"), ("WebP (small, with transparency)", "webp"),
                 ("PDF (one page)", "pdf"), ("Photoshop PSD (keeps layers)", "psd"), ("BMP", "bmp"), ("ICO (icon)", "ico")]
@@ -54,6 +56,15 @@ def open_any(path):
         return open_pimg(path)
     if low.endswith(".psd"):
         return open_psd(path)
+    from .pro import RAW_EXT, raw_picture
+    if low.endswith(RAW_EXT):                       # camera RAW: the full picture stored inside it
+        img = raw_picture(path).convertToFormat(arr.PM)
+        d = Document(img.width(), img.height(), None)
+        d.layers[0].image = img
+        d.layers[0].name = "Background"
+        d.path = path
+        d.dirty = False
+        return d
     return open_picture(path)
 
 

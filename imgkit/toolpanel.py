@@ -36,9 +36,45 @@ GROUP_TOOLS = {"select": ("select", "quickselect"), "shape": ("shape",), "clone"
 TOOLS = [("Move", "V", "move", None), ("Select", "", "select", SELECTS), ("Wand", "W", "wand", None), ("Brush", "B", "brush", None),
          ("Eraser", "E", "eraser", None), ("Clone", "", "clone", CLONES), ("Retouch", "", "retouch", RETOUCH), ("Fill", "K", "fill", None), ("Gradient", "G", "gradient", None), ("Picker", "I", "eyedropper", None),
          ("Pen", "P", "pen", None), ("Text", "T", "text", None), ("Shape", "", "shape", SHAPES), ("Crop", "C", "crop", None), ("Transform", "", "transform", None), ("Hand", "H", "hand", None), ("Zoom", "Z", "zoom", None)]
-STYLE = ("QPushButton{border:1px solid transparent; border-radius:5px; padding:0 2px; text-align:center;}"
-         "QPushButton:hover{background:#EFE7F5;}"
-         "QPushButton:checked{background:#FBDCE5; border:1px solid #C2395C;}")
+STYLE = ("/*dg-keep*/QPushButton{border:1px solid transparent; border-radius:8px; padding:0; background:transparent;"
+         " min-width:36px; max-width:36px; min-height:34px; max-height:34px;}"
+         "QPushButton:hover{background:rgba(255,255,255,0.08);}"
+         "QPushButton:checked{background:rgba(255,179,71,0.16); border:1px solid #FFB347;}")
+
+
+class Swatches(QWidget):
+    """front and back colour at the foot of the tool column (click = choose; X swaps them)"""
+
+    def __init__(self, state):
+        super().__init__()
+        self.s = state
+        self.setFixedSize(40, 44)
+        self.setToolTip("Front and back colour - click to choose, X swaps, D = black and white")
+        state.changed.connect(lambda n: self.update())
+
+    def _rects(self):
+        from PySide6.QtCore import QRect
+        return QRect(2, 2, 24, 24), QRect(14, 16, 24, 24)
+
+    def paintEvent(self, _):
+        from PySide6.QtGui import QPainter, QPen
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        front, back = self._rects()
+        for r, c in ((back, self.s.bg), (front, self.s.fg)):
+            p.setPen(QPen(QColor(255, 255, 255, 120), 1.2))
+            p.setBrush(c)
+            p.drawRoundedRect(r, 5, 5)
+
+    def mousePressEvent(self, e):
+        front, back = self._rects()
+        which = "fg" if front.contains(e.position().toPoint()) else "bg" if back.contains(e.position().toPoint()) else None
+        if which is None:
+            return
+        c = QColorDialog.getColor(getattr(self.s, which), self.window(), "Front colour" if which == "fg" else "Back colour",
+                                  QColorDialog.ShowAlphaChannel)
+        if c.isValid():
+            self.s.set(**{which: c})
 
 
 class ToolsPanel(QScrollArea):
@@ -50,17 +86,19 @@ class ToolsPanel(QScrollArea):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         inner = QWidget()
         v = QVBoxLayout(inner)
-        v.setContentsMargins(4, 4, 4, 4)
-        v.setSpacing(2)
+        v.setContentsMargins(11, 10, 11, 10)
+        v.setSpacing(3)
         self.buttons = {}          # tool -> (button, label, variants)
         self.sub = {"select": SELECTS[0], "shape": SHAPES[0], "clone": CLONES[0], "retouch": RETOUCH[0]}
         from PySide6.QtGui import QKeySequence, QShortcut
         for label, sc, tool, subs in TOOLS:
             b = QPushButton()
             b.setIcon(tool_icon(icon_key(tool, subs[0][2] if subs else {})))
-            b.setIconSize(QSize(26, 26))
+            b.setIconSize(QSize(18, 18))
             b.setCheckable(True)
-            b.setFixedSize(40, 36)
+            b.setFixedSize(36, 34)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFocusPolicy(Qt.NoFocus)
             b.setStyleSheet(STYLE)
             b.setToolTip(label + (f"  ({sc})" if sc else "") + ("  - click for more" if subs else ""))
             v.addWidget(b)
@@ -78,8 +116,14 @@ class ToolsPanel(QScrollArea):
                 if sc and not any(sc == t[1] for t in TOOLS):
                     QShortcut(QKeySequence(sc), shortcut_parent, activated=lambda t=tool, it=(name, sc, extra): self._choose(t, it))
         v.addStretch()
+        self.swatches = Swatches(state)
+        v.addWidget(self.swatches)
+        inner.setStyleSheet("/*dg-keep*/background:transparent;")
+        self.setStyleSheet("/*dg-keep*/QScrollArea{background:transparent; border:none;}")
+        self.viewport().setAutoFillBackground(False)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)     # a very small window: the wheel scrolls the column
         self.setWidget(inner)
-        self.setFixedWidth(58)
+        self.setFixedWidth(60)
         state.changed.connect(lambda n: self.sync())
         self.sync()
 
