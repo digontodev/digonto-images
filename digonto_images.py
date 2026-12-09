@@ -209,72 +209,52 @@ class Main(QMainWindow):
         self.props = PropertiesPanel(self.cur_doc)
         self.props.text_hook = self.text_props
         self.quick_adj = QuickAdjust(self.cur_doc)
-        # the other panels (Properties, Colour, History, Navigator) open under LAYERS from View > Windows or the gear
-        self.stack = ui.PanelStack("Digonto", "Images")
-        self.sections = {}
-        qs = QSettings("Digonto", "Images")
+        # Adobe-style panels (digonto_dock): a column of panels + an icon strip; Window menu opens / closes them
+        import digonto_dock
         self.channels = pro.ChannelsPanel(self.cur_doc, self.canvas)
-        for title, w in (("Properties", self.props), ("Colour", self.color_panel), ("History", self.history), ("Navigator", self.navigator.box),
-                         ("Channels", self.channels)):
-            self.sections[title] = self.stack.add(title, w)
-            if qs.value("panel2_" + title) is None:          # new look: closed until asked for
-                qs.setValue("panel2_" + title, "false")
-        self.stack.restore()
-        ui.shrinkable(self.stack)
-        self.more_panels = QScrollArea()
-        self.more_panels.setWidgetResizable(True)
-        self.more_panels.setFrameShape(QScrollArea.NoFrame)
-        self.more_panels.setWidget(self.stack)
-        self.more_panels.setStyleSheet("/*dg-keep*/QScrollArea{background:transparent; border:none;}")
-
-        def title(t):
-            l = QLabel(t)
-            f = l.font()
-            f.setPixelSize(11)
-            f.setBold(True)
-            f.setLetterSpacing(QFont.PercentageSpacing, 108)
-            l.setFont(f)
-            l.setStyleSheet("/*dg-keep*/color:#BBA6CF;")
-            return l
-        side = QWidget()
-        side.setObjectName("dgImgSide")
-        side.setStyleSheet("/*dg-keep*/QWidget#dgImgSide{background:transparent; border-left:1px solid rgba(255,255,255,0.10);}")
-        sv = QVBoxLayout(side)
-        sv.setContentsMargins(14, 14, 14, 14)
-        sv.setSpacing(10)
-        sv.addWidget(title("ADJUST"))
-        sv.addWidget(self.quick_adj)
-        sv.addSpacing(4)
-        sv.addWidget(title("LAYERS"))
-        sv.addWidget(self.layers, 2)
-        sv.addWidget(self.more_panels, 3)
+        self.dock = digonto_dock.DockArea("Digonto", "Images")
+        layers_box = QWidget()
+        lv = QVBoxLayout(layers_box)
+        lv.setContentsMargins(0, 0, 0, 0)
+        lv.setSpacing(8)
+        lv.addWidget(self.layers, 1)
         foot = QHBoxLayout()
-        foot.setSpacing(8)
+        foot.setSpacing(6)
         self.add_btn = QPushButton("  Add")
-        self.add_btn.setIcon(self._dgf.stroke_icon("M12 5v14M5 12h14", 16, "#F3EAF7", 2.0) if self._dgf else QIcon())
+        self.add_btn.setIcon(self._dgf.stroke_icon("M12 5v14M5 12h14", 15, "#F3EAF7", 2.0) if self._dgf else QIcon())
         self.add_btn.setToolTip("New layer, adjustment layer, mask, layer style")
         self.add_btn.clicked.connect(lambda: self._pop(self.add_btn, self.layers.fill_add_menu))
         self.filters_btn = QPushButton("  Filters")
-        self.filters_btn.setIcon(self._dgf.stroke_icon("M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", 16, "#F3EAF7", 2.0) if self._dgf else QIcon())
+        self.filters_btn.setIcon(self._dgf.stroke_icon("M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", 15, "#F3EAF7", 2.0) if self._dgf else QIcon())
         self.filters_btn.setToolTip("Blur, sharpen, noise, vignette, shadow …")
         self.filters_btn.clicked.connect(lambda: self._pop(self.filters_btn, None, getattr(self, "filter_menu", None)))
-        for b in (self.add_btn, self.filters_btn):
-            b.setFixedHeight(32)
-            b.setCursor(Qt.PointingHandCursor)
-            b.setFocusPolicy(Qt.NoFocus)
-            b.setIconSize(QSize(16, 16))
-            foot.addWidget(b)
+        for bt in (self.add_btn, self.filters_btn):
+            bt.setFixedHeight(28)
+            bt.setCursor(Qt.PointingHandCursor)
+            bt.setFocusPolicy(Qt.NoFocus)
+            bt.setIconSize(QSize(15, 15))
+            foot.addWidget(bt)
         foot.addStretch(1)
-        sv.addLayout(foot)
-        self.side = side
-        self._more_visible()
+        lv.addLayout(foot)
+        D = self.dock
+        D.add("adjust", "Adjust", self.quick_adj, icon="M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6")
+        D.add("layers", "Layers", layers_box, icon="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", stretch=True, shortcut="F7")
+        D.add("properties", "Properties", self.props, icon="M4 6h16M4 12h16M4 18h10", where="icon")
+        D.add("colour", "Colour", self.color_panel, icon="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8zM7.5 11h.01M10 7h.01M15 7h.01",
+              where="icon", shortcut="F6")
+        D.add("history", "History", self.history, icon="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 3", where="icon", shortcut="Alt+F9")
+        D.add("navigator", "Navigator", self.navigator.box, icon="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15", where="icon")
+        D.add("channels", "Channels", self.channels, icon="M9 9a5 5 0 1 0 6 0M8 13a5 5 0 1 0 8 0M12 4a5 5 0 1 0 0 10", where="icon")
+        D.finish()
+        self.side = D
         self.d_side = QDockWidget("Panels", self.inner)
         self.d_side.setObjectName("Panels")
         self.d_side.setTitleBarWidget(QWidget())
         self.d_side.setFeatures(QDockWidget.NoDockWidgetFeatures)
-        self.d_side.setWidget(side)
-        self.d_side.setFixedWidth(270)
+        self.d_side.setWidget(D)
         self.inner.addDockWidget(Qt.RightDockWidgetArea, self.d_side)
+        D.changed.connect(self._fit_side)
+        self._fit_side()
         self.d_tools = QDockWidget("Tools", self.inner)
         self.d_tools.setObjectName("Tools")
         self.d_tools.setWidget(self.tool_bar)
@@ -284,8 +264,9 @@ class Main(QMainWindow):
         self.inner.resizeDocks([self.d_tools], [self.tool_bar.width()], Qt.Horizontal)
         self.tool_bar.setStyleSheet(self.tool_bar.styleSheet() + " QScrollArea{border-right:1px solid rgba(255,255,255,0.10);}")
 
-    def _more_visible(self):
-        self.more_panels.setVisible(any(b.isVisibleTo(self.stack) for b in self.sections.values()))
+    def _fit_side(self):
+        """the right dock is exactly as wide as icon strip + panel column"""
+        self.d_side.setFixedWidth(self.dock.sizeHint().width())
 
     def _pop(self, btn, fill=None, menu=None):
         from PySide6.QtWidgets import QMenu
@@ -400,7 +381,7 @@ class Main(QMainWindow):
             if txt is None:
                 mk.addSeparator()
             else:
-                mk.addAction(txt, lambda fn=fn: fn(self.cur_doc()))
+                mk.addAction(txt, lambda fn=fn: self.cur_doc() is not None and fn(self.cur_doc()))
         act(lm, "Layer style (shadow, glow, outline)…", None, lambda: self.layers._style())
         na = lm.addMenu("New adjustment layer")
         self._doc_actions.append(na.menuAction())
@@ -471,30 +452,24 @@ class Main(QMainWindow):
         act(vm, "Actual size (100%)", "Ctrl+1", self.canvas.actual, False)
         vm.addSeparator()
         ta = self.d_side.toggleViewAction()
-        ta.setText("Side panels (all)")
+        ta.setText("Show panels")
         vm.addAction(ta)
-        wm = vm.addMenu("Windows")                      # turn single panels on and off
+        # Window: every panel (tick = open), like Adobe
+        wm = mb.addMenu("Window")
         self.windows_menu = wm
-        from PySide6.QtCore import QSettings
-        qs = QSettings("Digonto", "Images")
-        for title, box in list(self.sections.items()) + [("Tools", self.d_tools)]:
-            a = QAction(title, self, checkable=True)
-            on = str(qs.value(("panel_" if title == "Tools" else "panel2_") + title, "true")).lower() != "false"
-            a.setChecked(on)
-            box.setVisible(on)
-
-            def toggle(checked, b=box, t=title):
-                b.setVisible(checked)
-                QSettings("Digonto", "Images").setValue(("panel_" if t == "Tools" else "panel2_") + t, "true" if checked else "false")
-                self._more_visible()
-            a.toggled.connect(toggle)
-            ps_key = {"Layers": "F7", "Colour": "F6", "History": "Alt+F9"}.get(title)     # Photoshop's panel keys
-            if ps_key:
-                a.setShortcut(ps_key)
-            wm.addAction(a)
-        self._more_visible()
+        self.dock.fill_window_menu(wm)
         wm.addSeparator()
-        wm.addAction(QAction("Show all panels", self, triggered=lambda: [x.setChecked(True) for x in wm.actions() if x.isCheckable()]))
+        from PySide6.QtCore import QSettings
+        tools_on = str(QSettings("Digonto", "Images").value("panel_Tools", "true")).lower() != "false"
+        at = QAction("Tools", self, checkable=True)
+        at.setChecked(tools_on)
+        self.d_tools.setVisible(tools_on)
+
+        def tools_toggle(on):
+            self.d_tools.setVisible(on)
+            QSettings("Digonto", "Images").setValue("panel_Tools", "true" if on else "false")
+        at.toggled.connect(tools_toggle)
+        wm.addAction(at)
         hm = mb.addMenu("Help")
         act(hm, "Keyboard shortcuts", None, self.shortcuts, False)
         act(hm, "About Digonto Images", None, self.about, False)
