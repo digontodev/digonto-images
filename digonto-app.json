@@ -1,13 +1,14 @@
 {
   "slug": "digonto-images",
   "name": "Digonto Images",
-  "version": "1.11.2",
+  "version": "1.12.0",
   "comment": "Photo editing with layers, selections, brushes, adjustments and filters",
   "entry": "digonto_images.py",
   "files": [
     "digonto_images.py",
     "digonto_ui.py",
     "digonto_frame.py",
+    "digonto_dock.py",
     "digonto_sides.py",
     "imgkit",
     "assets",

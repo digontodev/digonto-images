@@ -1,2 +1,2 @@
 """Digonto Images - a layered photo editor on Qt and NumPy."""
-__version__ = "1.11.2"
+__version__ = "1.12.0"
