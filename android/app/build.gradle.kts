@@ -12,7 +12,7 @@ android {
         minSdk = 29                       // Android 10: saving into Documents needs no storage permission
         targetSdk = 34
         // the version of Digonto PDF (digonto-app.json); the release workflow passes it in
-        val ver = System.getenv("DG_VERSION") ?: "1.12.13"
+        val ver = System.getenv("DG_VERSION") ?: "1.13.0"
         val v = ver.split(".").map { it.toIntOrNull() ?: 0 }
         versionCode = v.getOrElse(0) { 0 } * 10000 + v.getOrElse(1) { 0 } * 100 + v.getOrElse(2) { 0 }
         versionName = ver
