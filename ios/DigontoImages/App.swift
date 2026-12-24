@@ -112,9 +112,9 @@ struct HomeView: View {
             .background(Dg.dusk.ignoresSafeArea(edges: .top))
             VStack(alignment: .leading, spacing: 18) {
                 Text("Pick a picture to edit. The original is never changed: the result is saved as a new photo.")
-                    .foregroundStyle(Dg.ink)
+                    .foregroundStyle(.white)
                 PhotosPicker(selection: $pick, matching: .images) {
-                    Text(loading ? "Opening…" : "Choose a photo").font(.headline).foregroundStyle(Dg.deep)
+                    Text(loading ? "Opening…" : "Choose a photo").font(.headline).foregroundStyle(.white)
                         .frame(maxWidth: .infinity).padding(.vertical, 14).background(RoundedRectangle(cornerRadius: 14).fill(Dg.main))
                 }
                 Spacer()
