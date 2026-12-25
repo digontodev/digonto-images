@@ -94,7 +94,11 @@ enum Edit {
 
 @main
 struct DigontoImagesApp: App {
-    var body: some Scene { WindowGroup { HomeView().tint(Dg.wine) } }
+    var body: some Scene { WindowGroup {
+            OpeningHost(title: "Digonto Images") {
+     HomeView().tint(Dg.wine) 
+            }
+        } }
 }
 
 struct HomeView: View {
