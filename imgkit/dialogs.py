@@ -1,4 +1,10 @@
 """Dialogs: new picture, sizes, adjustments with live preview, curves, levels, text."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
@@ -24,7 +30,7 @@ class NewDialog(QDialog):
 
     def __init__(self, parent, w=1920, h=1080):
         super().__init__(parent)
-        self.setWindowTitle("New picture")
+        self.setWindowTitle(_t("New picture"))
         f = QFormLayout(self)
         self.pre = QComboBox()
         for t, _w, _h in self.PRESETS:
@@ -57,7 +63,7 @@ class NewDialog(QDialog):
 class ImageSizeDialog(QDialog):
     def __init__(self, parent, w, h):
         super().__init__(parent)
-        self.setWindowTitle("Image size")
+        self.setWindowTitle(_t("Image size"))
         self.r = w / h
         f = QFormLayout(self)
         self.w, self.h = QSpinBox(), QSpinBox()
@@ -65,9 +71,9 @@ class ImageSizeDialog(QDialog):
             s.setRange(1, 30000)
         self.w.setValue(w)
         self.h.setValue(h)
-        self.keep = QCheckBox("Keep proportions")
+        self.keep = QCheckBox(_t("Keep proportions"))
         self.keep.setChecked(True)
-        self.smooth = QCheckBox("Smooth (better for photos)")
+        self.smooth = QCheckBox(_t("Smooth (better for photos)"))
         self.smooth.setChecked(True)
         self.w.valueChanged.connect(lambda v: self._link(True, v))
         self.h.valueChanged.connect(lambda v: self._link(False, v))
@@ -89,7 +95,7 @@ class ImageSizeDialog(QDialog):
 class CanvasSizeDialog(QDialog):
     def __init__(self, parent, w, h):
         super().__init__(parent)
-        self.setWindowTitle("Canvas size")
+        self.setWindowTitle(_t("Canvas size"))
         f = QFormLayout(self)
         self.w, self.h = QSpinBox(), QSpinBox()
         for s in (self.w, self.h):
@@ -108,14 +114,14 @@ class CanvasSizeDialog(QDialog):
                 b.toggled.connect(lambda on, r=r, c=c: on and setattr(self, "anchor", (c / 2.0, r / 2.0)))
                 g.addWidget(b, r, c)
         f.addRow("Keep the picture at", g)
-        f.addRow(QLabel("The new area is transparent."))
+        f.addRow(QLabel(_t("The new area is transparent.")))
         f.addRow(_buttons(self, "Apply"))
 
 
 class TextDialog(QDialog):
     def __init__(self, parent, spec):
         super().__init__(parent)
-        self.setWindowTitle("Text")
+        self.setWindowTitle(_t("Text"))
         self.resize(460, 380)
         lay = QVBoxLayout(self)
         self.txt = QPlainTextEdit()
@@ -133,16 +139,16 @@ class TextDialog(QDialog):
         row.addWidget(self.size)
         lay.addLayout(row)
         row = QHBoxLayout()
-        self.bold = QCheckBox("Bold")
+        self.bold = QCheckBox(_t("Bold"))
         self.bold.setChecked(bool(spec.get("bold")))
-        self.italic = QCheckBox("Italic")
+        self.italic = QCheckBox(_t("Italic"))
         self.italic.setChecked(bool(spec.get("italic")))
         self.align = QComboBox()
         for k in ("left", "center", "right"):
             self.align.addItem(k.title(), k)
         self.align.setCurrentIndex(max(0, self.align.findData(spec.get("align", "left"))))
         self.color = QColor(spec.get("color", "#000000"))
-        self.cbtn = QPushButton("Colour")
+        self.cbtn = QPushButton(_t("Colour"))
         self.cbtn.clicked.connect(self._color)
         self._paint_btn()
         for w in (self.bold, self.italic, self.align, self.cbtn):
@@ -184,14 +190,14 @@ class TextDialog(QDialog):
 class TransformDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
-        self.setWindowTitle("Transform layer")
+        self.setWindowTitle(_t("Transform layer"))
         f = QFormLayout(self)
         self.sx, self.sy = QDoubleSpinBox(), QDoubleSpinBox()
         for s in (self.sx, self.sy):
             s.setRange(1, 2000)
             s.setValue(100)
             s.setSuffix(" %")
-        self.keep = QCheckBox("Same scale for both")
+        self.keep = QCheckBox(_t("Same scale for both"))
         self.keep.setChecked(True)
         self.sx.valueChanged.connect(lambda v: self.keep.isChecked() and self.sy.setValue(v))
         self.ang = QDoubleSpinBox()
@@ -207,7 +213,7 @@ class TransformDialog(QDialog):
 class ExportDialog(QDialog):
     def __init__(self, parent, ext):
         super().__init__(parent)
-        self.setWindowTitle("Export options")
+        self.setWindowTitle(_t("Export options"))
         f = QFormLayout(self)
         self.q = QSlider(Qt.Horizontal)
         self.q.setRange(10, 100)
@@ -225,7 +231,7 @@ class ExportDialog(QDialog):
         f.addRow(_buttons(self, "Export"))
 
     def values(self):
-        return self.q.value(), "#FFFFFF" if self.bg.currentText() == "White" else "#000000"
+        return self.q.value(), "#FFFFFF" if self.bg.currentIndex() == 0 else "#000000"
 
 
 # ---------------------------------------------------------------------------------------------- adjustments
@@ -260,7 +266,7 @@ class AdjustDialog(QDialog):
             s.valueChanged.connect(self._changed)
             rb = QPushButton("↺")
             rb.setFixedWidth(28)
-            rb.setToolTip("Reset")
+            rb.setToolTip(_t("Reset"))
             rb.clicked.connect(lambda _=False, s=s, de=de: s.setValue(de))
             row.addWidget(s, 1)
             row.addWidget(v)
@@ -269,12 +275,12 @@ class AdjustDialog(QDialog):
             self.ctrl[key] = (s, sc)
         lay.addLayout(form)
         pr = QHBoxLayout()
-        self.pv = QCheckBox("Preview")
+        self.pv = QCheckBox(_t("Preview"))
         self.pv.setChecked(self.live)
         self.pv.toggled.connect(self._changed)
         pr.addWidget(self.pv)
         if not self.live:
-            pr.addWidget(QLabel("(large picture: preview is slow)"))
+            pr.addWidget(QLabel(_t("(large picture: preview is slow)")))
         pr.addStretch()
         lay.addLayout(pr)
         lay.addWidget(_buttons(self, "Apply"))
@@ -423,7 +429,7 @@ class CurveWidget(QWidget):
 def curves_dialog(parent, doc):
     holder = {}
     cw = CurveWidget(lambda: holder["d"]._changed())
-    hint = QLabel("Click to add a point, drag to bend, right-click a point to remove it.")
+    hint = QLabel(_t("Click to add a point, drag to bend, right-click a point to remove it."))
     box = QWidget()
     v = QVBoxLayout(box)
     v.setContentsMargins(0, 0, 0, 0)

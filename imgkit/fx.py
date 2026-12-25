@@ -1,4 +1,10 @@
 """Dialogs for layer styles and for adjustment layers (live preview, Cancel puts everything back)."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import copy
 
 from PySide6.QtCore import Qt
@@ -40,7 +46,7 @@ class StyleDialog(QDialog):
 
     def __init__(self, parent, doc):
         super().__init__(parent)
-        self.setWindowTitle("Layer style")
+        self.setWindowTitle(_t("Layer style"))
         self.doc, self.layer = doc, doc.layer()
         self.orig = copy.deepcopy(self.layer.style)
         self.st = copy.deepcopy(self.layer.style) if self.layer.style else render.new_style()
@@ -58,7 +64,7 @@ class StyleDialog(QDialog):
             cb.toggled.connect(lambda on, k=key: self._set(k, "on", on))
             top.addWidget(cb)
             top.addStretch()
-            top.addWidget(QLabel("Colour"))
+            top.addWidget(QLabel(_t("Colour")))
             top.addWidget(_Color(self.st[key]["color"], lambda k=key: None))
             col = top.itemAt(top.count() - 1).widget()
             col.on_change = lambda k=key, c=col: self._set(k, "color", c.value)
@@ -128,7 +134,7 @@ class AdjustLayerDialog(QDialog):
             row.addWidget(rb)
             form.addRow(label, row)
         if not spec:
-            lay.addWidget(QLabel("This adjustment has no settings. Use the layer opacity and the mask to control it."))
+            lay.addWidget(QLabel(_t("This adjustment has no settings. Use the layer opacity and the mask to control it.")))
         lay.addLayout(form)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)

@@ -1,4 +1,10 @@
 """Side panels: Navigator, Colour, Layers, History, and the tool options bar."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QColor, QFont, QIcon, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QMenu, QGroupBox, QMessageBox, QCheckBox, QColorDialog, QComboBox, QFontComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
@@ -37,7 +43,7 @@ class Navigator(QWidget):
         row.setSpacing(3)
         mn = QToolButton(); mn.setText("−"); mn.clicked.connect(lambda: canvas.zoom_to(canvas.zoom / 1.25))
         pl = QToolButton(); pl.setText("+"); pl.clicked.connect(lambda: canvas.zoom_to(canvas.zoom * 1.25))
-        fit = QToolButton(); fit.setText("Fit"); fit.clicked.connect(canvas.fit)
+        fit = QToolButton(); fit.setText(_t("Fit")); fit.clicked.connect(canvas.fit)
         one = QToolButton(); one.setText("1:1"); one.clicked.connect(canvas.actual)
         for w in (mn, self.zoom, pl, self.lbl, fit, one):
             row.addWidget(w, 1 if w is self.zoom else 0)
@@ -132,12 +138,12 @@ class ColorPanel(QWidget):
         self.bg = Swatch(lambda: self.s.bg)
         self.fg.clicked.connect(lambda: self.pick("fg"))
         self.bg.clicked.connect(lambda: self.pick("bg"))
-        self.fg.setToolTip("Front colour")
-        self.bg.setToolTip("Back colour")
+        self.fg.setToolTip(_t("Front colour"))
+        self.bg.setToolTip(_t("Back colour"))
         row.addWidget(self.fg)
         row.addWidget(self.bg)
-        sw = QToolButton(); sw.setText("⇄"); sw.setToolTip("Swap (X)"); sw.clicked.connect(state.swap)
-        rs = QToolButton(); rs.setText("B/W"); rs.setToolTip("Black and white (D)"); rs.clicked.connect(state.reset_colors)
+        sw = QToolButton(); sw.setText("⇄"); sw.setToolTip(_t("Swap (X)")); sw.clicked.connect(state.swap)
+        rs = QToolButton(); rs.setText("B/W"); rs.setToolTip(_t("Black and white (D)")); rs.clicked.connect(state.reset_colors)
         row.addWidget(sw)
         row.addWidget(rs)
         row.addStretch()
@@ -155,7 +161,7 @@ class ColorPanel(QWidget):
             lay.addLayout(r)
             self.sl[key] = s
         hr = QHBoxLayout()
-        hr.addWidget(QLabel("Hex"))
+        hr.addWidget(QLabel(_t("Hex")))
         self.hex = QLineEdit()
         self.hex.setMaximumWidth(90)
         self.hex.editingFinished.connect(self._hex)
@@ -173,7 +179,7 @@ class ColorPanel(QWidget):
         sa.setMinimumHeight(70)
         sa.setFrameShape(QScrollArea.NoFrame)
         lay.addWidget(sa, 1)
-        ld = QPushButton("Load swatches…")
+        ld = QPushButton(_t("Load swatches…"))
         ld.clicked.connect(self.load_swatches)
         lay.addWidget(ld)
         self._swatches()
@@ -198,14 +204,14 @@ class ColorPanel(QWidget):
     def load_swatches(self):
         from .presets import read_swatches
         from PySide6.QtCore import QSettings
-        f, _ = QFileDialog.getOpenFileName(self, "Load swatches", "", "Photoshop swatches (*.aco *.act)")
+        f, _ = QFileDialog.getOpenFileName(self, _t("Load swatches"), "", "Photoshop swatches (*.aco *.act)")
         if not f:
             return
         try:
             self.s.set(swatches=read_swatches(f))
             QSettings("Digonto", "Images").setValue("presets/swatches", f)
         except Exception as e:
-            QMessageBox.warning(self, "Swatches", f"Could not read this file.\n\n{e}")
+            QMessageBox.warning(self, _t("Swatches"), f"Could not read this file.\n\n{e}")
 
     def pick(self, which):
         c = QColorDialog.getColor(getattr(self.s, which), self, "Pick a colour")
@@ -324,12 +330,12 @@ class LayersPanel(QWidget):
             self.blend.addItem(n, k)
         self.blend.currentIndexChanged.connect(self._blend)
         top.addWidget(self.blend, 1)
-        self.lock = QCheckBox("Lock")
+        self.lock = QCheckBox(_t("Lock"))
         self.lock.toggled.connect(self._lock)
         top.addWidget(self.lock)
         lay.addLayout(top)
         orow = QHBoxLayout()
-        orow.addWidget(QLabel("Opacity"))
+        orow.addWidget(QLabel(_t("Opacity")))
         self.op = QSlider(Qt.Horizontal)
         self.op.setRange(0, 100)
         self.op.sliderPressed.connect(self._op_begin)
@@ -371,9 +377,9 @@ class LayersPanel(QWidget):
         lay.addLayout(row)
         row2 = QHBoxLayout()
         self.mask_btn = QToolButton()
-        self.mask_btn.setText("Mask ▾")
+        self.mask_btn.setText(_t("Mask ▾"))
         self.mask_btn.setPopupMode(QToolButton.InstantPopup)
-        self.mask_btn.setToolTip("Layer mask: paint black to hide, white to show")
+        self.mask_btn.setToolTip(_t("Layer mask: paint black to hide, white to show"))
         mm = QMenu(self.mask_btn)
         for txt, fn in (("Add mask - show all", lambda d: ops.add_mask(d, "reveal")), ("Add mask - hide all", lambda d: ops.add_mask(d, "hide")),
                         ("Add mask from selection", lambda d: ops.add_mask(d, "selection")), (None, None),
@@ -386,26 +392,26 @@ class LayersPanel(QWidget):
         self.mask_btn.setMenu(mm)
         row2.addWidget(self.mask_btn)
         self.fx_btn = QToolButton()
-        self.fx_btn.setText("fx")
-        self.fx_btn.setToolTip("Layer style: shadow, glow, outline, colour overlay")
+        self.fx_btn.setText(_t("fx"))
+        self.fx_btn.setToolTip(_t("Layer style: shadow, glow, outline, colour overlay"))
         self.fx_btn.clicked.connect(self._style)
         row2.addWidget(self.fx_btn)
         self.clip_btn = QToolButton()
-        self.clip_btn.setText("↳ Clip")
-        self.clip_btn.setToolTip("Clipping mask (Ctrl+Alt+G): this layer only shows inside the layer below")
+        self.clip_btn.setText(_t("↳ Clip"))
+        self.clip_btn.setToolTip(_t("Clipping mask (Ctrl+Alt+G): this layer only shows inside the layer below"))
         self.clip_btn.clicked.connect(lambda: self._do(ops.toggle_clip))
         row2.addWidget(self.clip_btn)
         self.adj_btn = QToolButton()
-        self.adj_btn.setText("Adjustment ▾")
+        self.adj_btn.setText(_t("Adjustment ▾"))
         self.adj_btn.setPopupMode(QToolButton.InstantPopup)
-        self.adj_btn.setToolTip("Adjustment layer: a colour change you can edit later")
+        self.adj_btn.setToolTip(_t("Adjustment layer: a colour change you can edit later"))
         am = QMenu(self.adj_btn)
         for kind, (nm, _sp, _fn) in adjlayers.KINDS.items():
             am.addAction(nm + ("…" if _sp else ""), lambda kind=kind: self._add_adj(kind))
         self.adj_btn.setMenu(am)
         row2.addWidget(self.adj_btn)
         lay.addLayout(row2)
-        self.edit_mask = QCheckBox("Paint on the mask")
+        self.edit_mask = QCheckBox(_t("Paint on the mask"))
         self.edit_mask.toggled.connect(self._edit_mask)
         lay.addWidget(self.edit_mask)
         b = self.buttons
@@ -482,7 +488,7 @@ class LayersPanel(QWidget):
         L = d.layer() if d else None
         if L is None:
             return
-        v, ok = QInputDialog.getInt(self, "Layer opacity", "Opacity (%):", int(round(L.opacity * 100)), 0, 100)
+        v, ok = QInputDialog.getInt(self, _t("Layer opacity"), "Opacity (%):", int(round(L.opacity * 100)), 0, 100)
         if ok:
             self._opacity(v)
 
@@ -494,13 +500,13 @@ class LayersPanel(QWidget):
                 L.blend = key
 
     def fill_add_menu(self, m):
-        m.addAction("New layer", lambda: self._do(ops.add_layer))
-        m.addAction("Duplicate layer", lambda: self._do(ops.duplicate_layer))
-        am = m.addMenu("Adjustment layer")
+        m.addAction(_t("New layer"), lambda: self._do(ops.add_layer))
+        m.addAction(_t("Duplicate layer"), lambda: self._do(ops.duplicate_layer))
+        am = m.addMenu(_t("Adjustment layer"))
         for kind, (nm, _sp, _fn) in adjlayers.KINDS.items():
             am.addAction(nm + ("…" if _sp else ""), lambda kind=kind: self._add_adj(kind))
-        m.addMenu(self.mask_btn.menu()).setText("Layer mask")
-        m.addAction("Layer style (fx)…", self._style)
+        m.addMenu(self.mask_btn.menu()).setText(_t("Layer mask"))
+        m.addAction(_t("Layer style (fx)…"), self._style)
         return m
 
     def _menu(self, pos):
@@ -518,8 +524,8 @@ class LayersPanel(QWidget):
         self.fill_add_menu(m)
         if L is not None:
             m.addSeparator()
-            m.addAction("Rename…", lambda: self._rename(self.list.currentItem()) if self.list.currentItem() else None)
-            bm = m.addMenu("Blend mode")
+            m.addAction(_t("Rename…"), lambda: self._rename(self.list.currentItem()) if self.list.currentItem() else None)
+            bm = m.addMenu(_t("Blend mode"))
             for k, n in BLEND:
                 a = bm.addAction(n, lambda k=k: self._set_blend(k))
                 a.setCheckable(True)
@@ -527,21 +533,21 @@ class LayersPanel(QWidget):
             om = m.addMenu(f"Opacity  ({int(round(L.opacity * 100))} %)")
             for v in (100, 75, 50, 25):
                 om.addAction(f"{v} %", lambda v=v: self._opacity(v))
-            om.addAction("Other…", self._opacity_other)
-            a = m.addAction("Lock layer", lambda: self.lock.setChecked(not L.locked))
+            om.addAction(_t("Other…"), self._opacity_other)
+            a = m.addAction(_t("Lock layer"), lambda: self.lock.setChecked(not L.locked))
             a.setCheckable(True)
             a.setChecked(L.locked)
-            a = m.addAction("Clipping mask (Ctrl+Alt+G)", lambda: self._do(ops.toggle_clip))
+            a = m.addAction(_t("Clipping mask (Ctrl+Alt+G)"), lambda: self._do(ops.toggle_clip))
             if L._mask is not None:
-                a = m.addAction("Paint on the mask", lambda: self.edit_mask.setChecked(not self.edit_mask.isChecked()))
+                a = m.addAction(_t("Paint on the mask"), lambda: self.edit_mask.setChecked(not self.edit_mask.isChecked()))
                 a.setCheckable(True)
                 a.setChecked(bool(L.edit_mask))
             m.addSeparator()
-            m.addAction("Move up", lambda: self._do(lambda dd: ops.move_layer(dd, 1)))
-            m.addAction("Move down", lambda: self._do(lambda dd: ops.move_layer(dd, -1)))
-            m.addAction("Merge down", lambda: self._do(ops.merge_down))
+            m.addAction(_t("Move up"), lambda: self._do(lambda dd: ops.move_layer(dd, 1)))
+            m.addAction(_t("Move down"), lambda: self._do(lambda dd: ops.move_layer(dd, -1)))
+            m.addAction(_t("Merge down"), lambda: self._do(ops.merge_down))
             m.addSeparator()
-            m.addAction("Delete layer", lambda: self._do(ops.delete_layer))
+            m.addAction(_t("Delete layer"), lambda: self._do(ops.delete_layer))
         m.exec(self.list.viewport().mapToGlobal(pos))
 
     def rebuild(self):
@@ -557,7 +563,7 @@ class LayersPanel(QWidget):
                 if L.is_group:
                     label = ("▸  " if L.collapsed else "▾  ") + "📁  " + L.name + (f"  {int(round(L.opacity * 100))} %" if L.opacity < 0.999 else "")
                     it = QListWidgetItem(label)
-                    it.setToolTip("Group: click the arrow side twice to fold / unfold, double-click the name to rename")
+                    it.setToolTip(_t("Group: click the arrow side twice to fold / unfold, double-click the name to rename"))
                 else:
                     it = QListWidgetItem(self._icon(L), ("      " if L.parent else "") + ("↳ " if getattr(L, "clip", False) else "") + ("◐  " if L.adj else "T  " if L.text else "") + L.name + ("  fx" if render.style_active(L.style) else "")
                                          + ("  🔒" if L.locked else "") + ("  ▣ smart" if L.smart else ""))
@@ -637,7 +643,7 @@ class LayersPanel(QWidget):
             d.set_active(i)
             fx.AdjustLayerDialog(self.window(), d, d.layers[i]).exec()
             return
-        n, ok = QInputDialog.getText(self, "Layer name", "Name:", text=d.layers[i].name)
+        n, ok = QInputDialog.getText(self, _t("Layer name"), "Name:", text=d.layers[i].name)
         if ok and n.strip():
             with d.edit("Rename layer"):
                 d.layers[i].name = n.strip()
@@ -807,14 +813,14 @@ class OptionsBar(QWidget):
         w = QWidget()
         h = QHBoxLayout(w)
         h.setContentsMargins(0, 0, 0, 0)
-        h.addWidget(QLabel("Brush"))
+        h.addWidget(QLabel(_t("Brush")))
         self.bcb = QComboBox()
         self.bcb.setMinimumWidth(150)
         self.bcb.setIconSize(QSize(28, 28))
         self.bcb.currentIndexChanged.connect(self._brush_pick)
         h.addWidget(self.bcb)
         b = QToolButton()
-        b.setText("Load .abr…")
+        b.setText(_t("Load .abr…"))
         b.clicked.connect(self._load_abr)
         h.addWidget(b)
         lay.addWidget(w)
@@ -826,7 +832,7 @@ class OptionsBar(QWidget):
         w = QWidget()
         h = QHBoxLayout(w)
         h.setContentsMargins(0, 0, 0, 0)
-        h.addWidget(QLabel("Path →"))
+        h.addWidget(QLabel(_t("Path →")))
         for t, fn, tip in (("Selection", "to_selection", "Make a selection from the path (Enter)"), ("Fill", "fill", "Fill the path with the front colour"),
                            ("Stroke", "stroke", "Draw along the path with the brush size and front colour")):
             b = QToolButton(); b.setText(t); b.setToolTip(tip)
@@ -847,14 +853,14 @@ class OptionsBar(QWidget):
         w = QWidget()
         h = QHBoxLayout(w)
         h.setContentsMargins(0, 0, 0, 0)
-        h.addWidget(QLabel("Preset"))
+        h.addWidget(QLabel(_t("Preset")))
         self.tpcb = QComboBox()
         self.tpcb.setMinimumWidth(130)
         self.tpcb.activated.connect(self._tool_preset_pick)
         h.addWidget(self.tpcb)
-        b = QToolButton(); b.setText("Save…"); b.setToolTip("Save the current brush settings under a name"); b.clicked.connect(self._tool_preset_save)
+        b = QToolButton(); b.setText(_t("Save…")); b.setToolTip(_t("Save the current brush settings under a name")); b.clicked.connect(self._tool_preset_save)
         h.addWidget(b)
-        x = QToolButton(); x.setText("✕"); x.setToolTip("Delete the chosen preset"); x.clicked.connect(self._tool_preset_delete)
+        x = QToolButton(); x.setText("✕"); x.setToolTip(_t("Delete the chosen preset")); x.clicked.connect(self._tool_preset_delete)
         h.addWidget(x)
         lay.addWidget(w)
         self._fill_tool_presets()
@@ -896,7 +902,7 @@ class OptionsBar(QWidget):
 
     def _tool_preset_save(self):
         from PySide6.QtWidgets import QInputDialog
-        n, ok = QInputDialog.getText(self, "Save preset", "Name:", text=f"Brush {self.s.size} px")
+        n, ok = QInputDialog.getText(self, _t("Save preset"), "Name:", text=f"Brush {self.s.size} px")
         if not ok or not n.strip():
             return
         items = [p for p in self._tp_load() if p["name"] != n.strip()]
@@ -939,13 +945,13 @@ class OptionsBar(QWidget):
     def _load_abr(self):
         from .presets import read_abr
         from PySide6.QtCore import QSettings
-        f, _ = QFileDialog.getOpenFileName(self, "Load Photoshop brushes", "", "Photoshop brushes (*.abr)")
+        f, _ = QFileDialog.getOpenFileName(self, _t("Load Photoshop brushes"), "", "Photoshop brushes (*.abr)")
         if not f:
             return
         try:
             got = read_abr(f)
         except Exception as e:
-            QMessageBox.warning(self, "Brushes", f"Could not read this file.\n\n{e}")
+            QMessageBox.warning(self, _t("Brushes"), f"Could not read this file.\n\n{e}")
             return
         self.s.brush_presets = self.s.brush_presets + got
         self.s.tip = got[0]
@@ -963,7 +969,7 @@ class OptionsBar(QWidget):
         self.gcb.currentIndexChanged.connect(self._grad_pick)
         h.addWidget(self.gcb)
         b = QToolButton()
-        b.setText("Load .grd…")
+        b.setText(_t("Load .grd…"))
         b.clicked.connect(self._load_grd)
         h.addWidget(b)
         lay.addWidget(w)
@@ -987,13 +993,13 @@ class OptionsBar(QWidget):
     def _load_grd(self):
         from .presets import read_grd
         from PySide6.QtCore import QSettings
-        f, _ = QFileDialog.getOpenFileName(self, "Load Photoshop gradients", "", "Photoshop gradients (*.grd)")
+        f, _ = QFileDialog.getOpenFileName(self, _t("Load Photoshop gradients"), "", "Photoshop gradients (*.grd)")
         if not f:
             return
         try:
             got = read_grd(f)
         except Exception as e:
-            QMessageBox.warning(self, "Gradients", f"Could not read this file.\n\n{e}")
+            QMessageBox.warning(self, _t("Gradients"), f"Could not read this file.\n\n{e}")
             return
         n0 = len(self.s.gradients)
         self.s.gradients = self.s.gradients + got
