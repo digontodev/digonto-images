@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
 """Digonto Images - layers, selections, brushes, adjustments and filters. A photo editor in the Digonto look."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import os
 import sys
 
@@ -150,8 +156,8 @@ class Main(QMainWindow):
         from PySide6.QtWidgets import QMenu
         b = self.rail.buttons.get("settings")
         m = QMenu(self)
-        m.addAction("New picture…", self.new_dialog)
-        m.addAction("Open…", self.open_dialog)
+        m.addAction(_t("New picture…"), self.new_dialog)
+        m.addAction(_t("Open…"), self.open_dialog)
         on = self.cur_doc() is not None
         for txt, fn in (("Save project as…", self.save_as), ("Print…", self.print_doc)):
             a = m.addAction(txt, fn)
@@ -160,9 +166,9 @@ class Main(QMainWindow):
         wm = getattr(self, "windows_menu", None)
         if wm is not None:
             m.addMenu(wm)
-        m.addAction("Keyboard shortcuts", self.shortcuts)
+        m.addAction(_t("Keyboard shortcuts"), self.shortcuts)
         m.addSeparator()
-        m.addAction("About Digonto Images", self.about)
+        m.addAction(_t("About Digonto Images"), self.about)
         if b is not None:
             m.exec(b.mapToGlobal(b.rect().bottomRight()) - QPoint(m.sizeHint().width(), -4))
         else:
@@ -220,13 +226,13 @@ class Main(QMainWindow):
         lv.addWidget(self.layers, 1)
         foot = QHBoxLayout()
         foot.setSpacing(6)
-        self.add_btn = QPushButton("  Add")
+        self.add_btn = QPushButton(_t("  Add"))
         self.add_btn.setIcon(self._dgf.stroke_icon("M12 5v14M5 12h14", 15, "#F3EAF7", 2.0) if self._dgf else QIcon())
-        self.add_btn.setToolTip("New layer, adjustment layer, mask, layer style")
+        self.add_btn.setToolTip(_t("New layer, adjustment layer, mask, layer style"))
         self.add_btn.clicked.connect(lambda: self._pop(self.add_btn, self.layers.fill_add_menu))
-        self.filters_btn = QPushButton("  Filters")
+        self.filters_btn = QPushButton(_t("  Filters"))
         self.filters_btn.setIcon(self._dgf.stroke_icon("M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", 15, "#F3EAF7", 2.0) if self._dgf else QIcon())
-        self.filters_btn.setToolTip("Blur, sharpen, noise, vignette, shadow …")
+        self.filters_btn.setToolTip(_t("Blur, sharpen, noise, vignette, shadow …"))
         self.filters_btn.clicked.connect(lambda: self._pop(self.filters_btn, None, getattr(self, "filter_menu", None)))
         for bt in (self.add_btn, self.filters_btn):
             bt.setFixedHeight(28)
@@ -296,7 +302,7 @@ class Main(QMainWindow):
         # File
         fm = ui.file_menu(self, [("New…", "Ctrl+N", self.new_dialog), ("Open…", "Ctrl+O", self.open_dialog)])
         # build the File menu in the right order by inserting before Exit
-        first_exit = [a for a in fm.actions() if a.text() == "Exit"][0]
+        first_exit = [a for a in fm.actions() if a.text() == _t("Exit")][0]
         for text, sc, fn, needs in (("Save project", "Ctrl+S", self.save, True), ("Save project as…", "Ctrl+Shift+S", self.save_as, True),
                                     ("Export picture…", "Ctrl+Alt+Shift+W", self.export, True), ("Print…", "Ctrl+P", self.print_doc, True), ("Two sides on one page (ID card)…", "", self.two_sides, False), ("Close project", "Ctrl+W", lambda: self.close_tab(self.tabs.currentIndex()), True)):
             a = QAction(text, self)
@@ -313,7 +319,7 @@ class Main(QMainWindow):
                 self._doc_actions.append(a)
         fm.insertSeparator(first_exit)
         # Edit
-        em = mb.addMenu("Edit")
+        em = mb.addMenu(_t("Edit"))
         self._edit_menu = em
         self.a_undo = act(em, "Undo", "Ctrl+Z", lambda: self.cur_doc().undo())
         self.a_redo = act(em, "Redo", "Ctrl+Shift+Z", lambda: self.cur_doc().redo())
@@ -333,7 +339,7 @@ class Main(QMainWindow):
         act(em, "Free transform", "Ctrl+T", lambda: (self.state.set(tool="transform"), self.canvas.set_tool("transform")) if self.state.tool != "transform" else self.canvas.set_tool("transform"))
         act(em, "Transform layer (numbers)…", None, self.transform)
         # Select
-        sm = mb.addMenu("Select")
+        sm = mb.addMenu(_t("Select"))
         act(sm, "All", "Ctrl+A", lambda: self.sel_set(lambda d: Selection.all(d.w, d.h), "Select all"))
         act(sm, "None", "Ctrl+D", lambda: self._deselect())
         act(sm, "Reselect", "Ctrl+Shift+D", lambda: self._reselect())
@@ -346,7 +352,7 @@ class Main(QMainWindow):
         act(sm, "Shrink…", None, lambda: self.sel_num("Shrink", "Pixels", 5, 1, 200, lambda s, n: s.grown(-n)))
         act(sm, "Smooth…", None, lambda: self.sel_num("Smooth", "Radius (px)", 4, 1, 100, lambda s, n: s.smoothed(n)))
         # Image
-        im = mb.addMenu("Image")
+        im = mb.addMenu(_t("Image"))
         act(im, "Image size…", "Ctrl+Alt+I", self.image_size)
         act(im, "Canvas size…", "Ctrl+Alt+C", self.canvas_size)
         act(im, "Crop to selection", None, self.crop_selection)
@@ -361,7 +367,7 @@ class Main(QMainWindow):
         act(im, "Perspective (layer)…", None, lambda: self.grid_transform("perspective"))
         act(im, "Warp (layer)…", None, lambda: self.grid_transform("warp"))
         # Layer
-        lm = mb.addMenu("Layer")
+        lm = mb.addMenu(_t("Layer"))
         act(lm, "New layer", "Ctrl+Shift+N", lambda: ops.add_layer(self.cur_doc()))
         act(lm, "Duplicate layer", None, lambda: ops.duplicate_layer(self.cur_doc()))
         act(lm, "Delete layer", None, lambda: ops.delete_layer(self.cur_doc()))
@@ -373,7 +379,7 @@ class Main(QMainWindow):
         act(lm, "Ungroup layers", "Ctrl+Shift+G", lambda: ops.ungroup(self.cur_doc()))
         act(lm, "Create / release clipping mask", "Ctrl+Alt+G", lambda: ops.toggle_clip(self.cur_doc()) or self.toast("The bottom layer can't be clipped", 3000))
         lm.addSeparator()
-        mk = lm.addMenu("Layer mask")
+        mk = lm.addMenu(_t("Layer mask"))
         self._doc_actions.append(mk.menuAction())
         for txt, fn in (("Show all", lambda d: ops.add_mask(d, "reveal")), ("Hide all", lambda d: ops.add_mask(d, "hide")),
                         ("From selection", lambda d: ops.add_mask(d, "selection")), (None, None), ("Invert", ops.invert_mask),
@@ -383,7 +389,7 @@ class Main(QMainWindow):
             else:
                 mk.addAction(txt, lambda fn=fn: self.cur_doc() is not None and fn(self.cur_doc()))
         act(lm, "Layer style (shadow, glow, outline)…", None, lambda: self.layers._style())
-        na = lm.addMenu("New adjustment layer")
+        na = lm.addMenu(_t("New adjustment layer"))
         self._doc_actions.append(na.menuAction())
         for kind, (nm, sp, _f) in adjlayers.KINDS.items():
             na.addAction(nm + ("…" if sp else ""), lambda kind=kind: self.layers._add_adj(kind))
@@ -397,7 +403,7 @@ class Main(QMainWindow):
         act(lm, "Flip layer vertically", None, lambda: ops.flip_layer(self.cur_doc(), False))
         act(lm, "Fill layer with front colour", None, lambda: ops.fill_layer(self.cur_doc(), self.state.fg))
         # Adjust
-        am = mb.addMenu("Adjust")
+        am = mb.addMenu(_t("Adjust"))
         self._adj = {}
 
         def dlg(title, spec, fn, fast=True):
@@ -423,7 +429,7 @@ class Main(QMainWindow):
         act(am, "Gradient map (front to back colour)", None,
             lambda: self.quick("Gradient map", lambda a: adjust.gradient_map(a, arr.qcolor_rgba(self.state.fg)[:3], arr.qcolor_rgba(self.state.bg)[:3])))
         # Filter
-        flm = mb.addMenu("Filter")
+        flm = mb.addMenu(_t("Filter"))
         self.filter_menu = flm
         act(flm, "Liquify…", "Ctrl+Shift+X", self.liquify)
         flm.addSeparator()
@@ -445,23 +451,23 @@ class Main(QMainWindow):
         act(flm, "Outline (layer)…", None, dlg("Outline", [("width", "Width", 1, 60, 6)],
                                                 lambda a, width: filters.outline(a, width, arr.qcolor_rgba(self.state.bg)[:3]), False))
         # View
-        vm = mb.addMenu("View")
+        vm = mb.addMenu(_t("View"))
         act(vm, "Zoom in", "Ctrl+=", lambda: self.canvas.zoom_to(self.canvas.zoom * 1.25), False)
         act(vm, "Zoom out", "Ctrl+-", lambda: self.canvas.zoom_to(self.canvas.zoom / 1.25), False)
         act(vm, "Fit on screen", "Ctrl+0", self.canvas.fit, False)
         act(vm, "Actual size (100%)", "Ctrl+1", self.canvas.actual, False)
         vm.addSeparator()
         ta = self.d_side.toggleViewAction()
-        ta.setText("Show panels")
+        ta.setText(_t("Show panels"))
         vm.addAction(ta)
         # Window: every panel (tick = open), like Adobe
-        wm = mb.addMenu("Window")
+        wm = mb.addMenu(_t("Window"))
         self.windows_menu = wm
         self.dock.fill_window_menu(wm)
         wm.addSeparator()
         from PySide6.QtCore import QSettings
         tools_on = str(QSettings("Digonto", "Images").value("panel_Tools", "true")).lower() != "false"
-        at = QAction("Tools", self, checkable=True)
+        at = QAction(_t("Tools"), self, checkable=True)
         at.setChecked(tools_on)
         self.d_tools.setVisible(tools_on)
 
@@ -470,7 +476,7 @@ class Main(QMainWindow):
             QSettings("Digonto", "Images").setValue("panel_Tools", "true" if on else "false")
         at.toggled.connect(tools_toggle)
         wm.addAction(at)
-        hm = mb.addMenu("Help")
+        hm = mb.addMenu(_t("Help"))
         act(hm, "Keyboard shortcuts", None, self.shortcuts, False)
         act(hm, "About Digonto Images", None, self.about, False)
 
@@ -562,8 +568,8 @@ class Main(QMainWindow):
             self.setWindowTitle(f"{os.path.basename(d.path) if d.path else getattr(d, 'title', 'Untitled')}{' *' if d.dirty else ''} - {APP_NAME}")
             self.a_undo.setEnabled(d.can_undo())
             self.a_redo.setEnabled(d.can_redo())
-            self.a_undo.setText("Undo " + (d.history[d.pos - 1]["label"] if d.can_undo() else ""))
-            self.a_redo.setText("Redo " + (d.history[d.pos]["label"] if d.can_redo() else ""))
+            self.a_undo.setText(_t("Undo ") + (d.history[d.pos - 1]["label"] if d.can_undo() else ""))
+            self.a_redo.setText(_t("Redo ") + (d.history[d.pos]["label"] if d.can_redo() else ""))
         else:
             self.setWindowTitle(APP_NAME)
 
@@ -579,7 +585,7 @@ class Main(QMainWindow):
             self.add_doc(d, d.title)
 
     def open_dialog(self):
-        files, _ = QFileDialog.getOpenFileNames(self, "Open", "", fileio.OPEN_FILTER)
+        files, _ = QFileDialog.getOpenFileNames(self, _t("Open"), "", fileio.OPEN_FILTER)
         for f in files:
             self.open_path(f)
 
@@ -608,7 +614,7 @@ class Main(QMainWindow):
     def save_as(self):
         d = self.cur_doc()
         start = (os.path.splitext(d.path)[0] if d.path else getattr(d, "title", "Untitled")) + ".dimg"
-        p, _ = QFileDialog.getSaveFileName(self, "Save project", start, "Digonto Images project (*.dimg)")
+        p, _ = QFileDialog.getSaveFileName(self, _t("Save project"), start, "Digonto Images project (*.dimg)")
         if p:
             if not p.lower().endswith((".dimg", ".pimg")):
                 p += ".dimg"
@@ -644,7 +650,7 @@ class Main(QMainWindow):
         d = self.cur_doc()
         filt = ";;".join(f"{t} (*.{e})" for t, e in fileio.EXPORT_TYPES)
         base = os.path.splitext(d.path)[0] if d.path else getattr(d, "title", "picture")
-        p, sel = QFileDialog.getSaveFileName(self, "Export picture", base + ".png", filt)
+        p, sel = QFileDialog.getSaveFileName(self, _t("Export picture"), base + ".png", filt)
         if not p:
             return
         ext = os.path.splitext(p)[1].lower().lstrip(".")
@@ -811,9 +817,9 @@ class Main(QMainWindow):
         before = d.selection
         col = [QColor(self.state.fg)]
         dlg = QDialog(self)
-        dlg.setWindowTitle("Colour range")
+        dlg.setWindowTitle(_t("Colour range"))
         f = QFormLayout(dlg)
-        btn = QPushButton("Pick colour…")
+        btn = QPushButton(_t("Pick colour…"))
         sl = QSlider(Qt.Horizontal)
         sl.setRange(0, 200)
         sl.setValue(40)
@@ -854,7 +860,7 @@ class Main(QMainWindow):
         from PySide6.QtWidgets import QDoubleSpinBox, QFormLayout, QDialog, QDialogButtonBox
         d = self.cur_doc()
         dlg = QDialog(self)
-        dlg.setWindowTitle("Rotate by any angle")
+        dlg.setWindowTitle(_t("Rotate by any angle"))
         f = QFormLayout(dlg)
         sp = QDoubleSpinBox()
         sp.setRange(-180, 180)
@@ -933,7 +939,7 @@ class Main(QMainWindow):
 
     # ------------------------------------------------------------------ help
     def shortcuts(self):
-        QMessageBox.information(self, "Keyboard shortcuts", (
+        QMessageBox.information(self, _t("Keyboard shortcuts"), (
             "<b>Tools</b>: V move, Ctrl+T free transform, A quick selection, M select, L lasso, W wand, B brush, E eraser, S clone stamp, J healing brush, R smudge, O dodge, K fill, G gradient, I picker, T text, U shape, C crop, H hand, Z zoom<br>"
             "<b>Clone / healing</b>: Alt + click chooses the part to copy, then paint where it should go<br><br>"
             "<b>Painting</b>: [ and ] change brush size, X swap colours, D black and white<br>"
@@ -1039,7 +1045,7 @@ class Main(QMainWindow):
         if d is None:
             return
         base = os.path.splitext(os.path.basename(d.path))[0] if d.path else "picture"
-        p, _ = QFileDialog.getSaveFileName(self, "Export CMYK JPEG", base + "-cmyk.jpg", "JPEG (*.jpg)")
+        p, _ = QFileDialog.getSaveFileName(self, _t("Export CMYK JPEG"), base + "-cmyk.jpg", "JPEG (*.jpg)")
         if not p:
             return
         try:
@@ -1053,7 +1059,7 @@ class Main(QMainWindow):
         if not dlg.exec():
             return
         if not dlg.src or not dlg.dst:
-            QMessageBox.information(self, "Batch", "Choose both folders.")
+            QMessageBox.information(self, _t("Batch"), "Choose both folders.")
             return
         n = pro.run_batch(self, dlg)
         self.toast(f"Batch: {n} picture(s) saved.", 5000)

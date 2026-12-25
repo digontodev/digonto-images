@@ -1,4 +1,10 @@
 """The picture view: zoom, pan, checkerboard, selection outline, and the active tool."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import math
 
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
@@ -116,7 +122,7 @@ class Canvas(QWidget):
             return False
         if L.smart:
             from PySide6.QtWidgets import QMessageBox
-            if QMessageBox.question(self, "Smart object", "This is a smart object. Painting turns it into a normal layer "
+            if QMessageBox.question(self, _t("Smart object"), "This is a smart object. Painting turns it into a normal layer "
                                     "(it can then lose quality when resized). Continue?") != QMessageBox.Yes:
                 return False
         if L.adj and not (L.edit_mask and L._mask is not None):

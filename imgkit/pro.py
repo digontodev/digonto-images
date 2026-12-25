@@ -3,6 +3,12 @@
 content-aware fill (fills a selection from what is around it), select subject / remove background (colours and
 edges, no AI), Liquify (forward warp, bloat, pucker, restore), Perspective and Warp transform, RAW photos (the
 full-size picture the camera stores inside the RAW file), CMYK JPEG export, Batch processing, Channels."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import math
 import os
 import struct
@@ -382,7 +388,7 @@ class LiquifyDialog(QDialog):
 
     def __init__(self, parent, layer):
         super().__init__(parent)
-        self.setWindowTitle("Liquify")
+        self.setWindowTitle(_t("Liquify"))
         self.layer = layer
         full = arr.to_array(layer.image)
         self.full = full
@@ -401,8 +407,8 @@ class LiquifyDialog(QDialog):
         self.size.valueChanged.connect(lambda x: setattr(self.view, "size", x))
         self.press = QSpinBox(); self.press.setRange(1, 100); self.press.setValue(50); self.press.setSuffix(" %")
         self.press.valueChanged.connect(lambda x: setattr(self.view, "pressure", x))
-        rs = QPushButton("Reset all"); rs.clicked.connect(self.view.reset)
-        for wdg in (QLabel("Tool"), self.tool, QLabel("Size"), self.size, QLabel("Strength"), self.press, rs):
+        rs = QPushButton(_t("Reset all")); rs.clicked.connect(self.view.reset)
+        for wdg in (QLabel(_t("Tool")), self.tool, QLabel(_t("Size")), self.size, QLabel(_t("Strength")), self.press, rs):
             row.addWidget(wdg)
         row.addStretch(1)
         v.addLayout(row)
@@ -554,17 +560,17 @@ def render_grid(p, img, pts, cells=None):
 class GridTransformDialog(QDialog):
     def __init__(self, parent, layer, mode):
         super().__init__(parent)
-        self.setWindowTitle("Perspective" if mode == "perspective" else "Warp")
+        self.setWindowTitle(_t("Perspective") if mode == "perspective" else "Warp")
         self.layer = layer
         self.view = GridView(layer.image, mode)
         v = QVBoxLayout(self)
-        tip = QLabel("Drag the corners to change the perspective." if mode == "perspective" else
+        tip = QLabel(_t("Drag the corners to change the perspective.") if mode == "perspective" else
                      "Drag the points to bend the layer (like Edit > Transform > Warp in Photoshop).")
         tip.setStyleSheet("/*dg-keep*/color:#C9B6DA;")
         v.addWidget(tip)
         v.addWidget(self.view, 1)
         row = QHBoxLayout()
-        rs = QPushButton("Reset"); rs.clicked.connect(self.view.reset)
+        rs = QPushButton(_t("Reset")); rs.clicked.connect(self.view.reset)
         row.addWidget(rs)
         row.addStretch(1)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -600,10 +606,10 @@ class BatchDialog(QDialog):
 
     def __init__(self, parent):
         super().__init__(parent)
-        self.setWindowTitle("Batch process")
+        self.setWindowTitle(_t("Batch process"))
         f = QFormLayout(self)
-        self.src_b = QPushButton("Choose…"); self.src_b.clicked.connect(lambda: self._pick("src"))
-        self.dst_b = QPushButton("Choose…"); self.dst_b.clicked.connect(lambda: self._pick("dst"))
+        self.src_b = QPushButton(_t("Choose…")); self.src_b.clicked.connect(lambda: self._pick("src"))
+        self.dst_b = QPushButton(_t("Choose…")); self.dst_b.clicked.connect(lambda: self._pick("dst"))
         self.src = self.dst = ""
         f.addRow("Pictures from", self.src_b)
         f.addRow("Save into", self.dst_b)
@@ -623,12 +629,12 @@ class BatchDialog(QDialog):
         self.q = QSpinBox(); self.q.setRange(10, 100); self.q.setValue(90)
         f.addRow("Quality", self.q)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        bb.button(QDialogButtonBox.Ok).setText("Start")
+        bb.button(QDialogButtonBox.Ok).setText(_t("Start"))
         bb.accepted.connect(self.accept); bb.rejected.connect(self.reject)
         f.addRow(bb)
 
     def _pick(self, which):
-        d = QFileDialog.getExistingDirectory(self, "Folder")
+        d = QFileDialog.getExistingDirectory(self, _t("Folder"))
         if d:
             setattr(self, which, d)
             (self.src_b if which == "src" else self.dst_b).setText(os.path.basename(d) or d)
@@ -643,7 +649,7 @@ def run_batch(parent, d):
     exts = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff") + RAW_EXT
     files = sorted(f for f in os.listdir(d.src) if f.lower().endswith(exts))
     if not files:
-        QMessageBox.information(parent, "Batch", "No pictures in that folder.")
+        QMessageBox.information(parent, _t("Batch"), "No pictures in that folder.")
         return 0
     steps = d.chosen()
     prog = QProgressDialog("Working…", "Stop", 0, len(files), parent)
@@ -717,8 +723,8 @@ class ChannelsPanel(QWidget):
         self.list.setCurrentRow(0)
         self.list.currentRowChanged.connect(self._show)
         v.addWidget(self.list)
-        b = QPushButton("Load as selection")
-        b.setToolTip("The light parts of the chosen channel become selected (Ctrl+click on a channel in Photoshop)")
+        b = QPushButton(_t("Load as selection"))
+        b.setToolTip(_t("The light parts of the chosen channel become selected (Ctrl+click on a channel in Photoshop)"))
         b.clicked.connect(self.to_selection)
         v.addWidget(b)
 

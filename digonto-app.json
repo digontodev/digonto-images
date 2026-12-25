@@ -1,7 +1,7 @@
 {
   "slug": "digonto-images",
   "name": "Digonto Images",
-  "version": "1.13.4",
+  "version": "1.13.5",
   "comment": "Photo editing with layers, selections, brushes, adjustments and filters",
   "entry": "digonto_images.py",
   "files": [
@@ -13,7 +13,9 @@
     "imgkit",
     "assets",
     "requirements.txt",
-    "README.txt"
+    "README.txt",
+    "digonto_i18n.py",
+    "i18n"
   ],
   "requirements": "requirements.txt",
   "check": "import PySide6.QtWidgets, numpy, PIL; import imgkit.doc, imgkit.adjust, imgkit.filters, imgkit.canvas",

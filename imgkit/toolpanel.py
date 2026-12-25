@@ -1,4 +1,10 @@
 """Tool buttons (fixed size, so the column never changes width) and the Properties panel."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import numpy as np
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (QCheckBox, QDoubleSpinBox, QFontComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
@@ -49,7 +55,7 @@ class Swatches(QWidget):
         super().__init__()
         self.s = state
         self.setFixedSize(40, 44)
-        self.setToolTip("Front and back colour - click to choose, X swaps, D = black and white")
+        self.setToolTip(_t("Front and back colour - click to choose, X swaps, D = black and white"))
         state.changed.connect(lambda n: self.update())
 
     def _rects(self):
@@ -181,7 +187,7 @@ class ArrowScroll(QWidget):
         self.sa.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.sa.setWidget(inner)
         self.sa.verticalScrollBar().setStyleSheet("QScrollBar:vertical{width:14px;}")
-        self.up, self.down = QPushButton("\u25B2"), QPushButton("\u25BC")
+        self.up, self.down = QPushButton("\u25B2"), QPushButton(_t("\u25BC"))
         for b, d in ((self.up, -1), (self.down, 1)):
             b.setFixedHeight(22)
             b.setAutoRepeat(True)
@@ -233,10 +239,10 @@ class PropertiesPanel(QWidget):
         g.setColumnStretch(1, 1)
         g.setColumnStretch(3, 1)
         v.addLayout(g)
-        self.keep = QCheckBox("Keep proportions")
+        self.keep = QCheckBox(_t("Keep proportions"))
         self.keep.setChecked(True)
         v.addWidget(self.keep)
-        self.apply = QPushButton("Apply size")
+        self.apply = QPushButton(_t("Apply size"))
         self.apply.clicked.connect(self._apply_size)
         v.addWidget(self.apply)
         # ---- Fill / Outline / Object (like the Vector program); hidden until a picture is open
@@ -250,7 +256,7 @@ class PropertiesPanel(QWidget):
             fv.addWidget(lb)
         head("Fill")
         fr = QHBoxLayout()
-        self.fill_on = QCheckBox("Colour")
+        self.fill_on = QCheckBox(_t("Colour"))
         self.fill_btn = QPushButton()
         self.fill_btn.setFixedSize(38, 24)
         self.fill_btn.clicked.connect(lambda: self._pick("fill"))
@@ -261,7 +267,7 @@ class PropertiesPanel(QWidget):
         self.fill_on.toggled.connect(self._fill_toggle)
         head("Outline")
         orow = QHBoxLayout()
-        self.out_on = QCheckBox("Outline")
+        self.out_on = QCheckBox(_t("Outline"))
         self.out_btn = QPushButton()
         self.out_btn.setFixedSize(38, 24)
         self.out_btn.clicked.connect(lambda: self._pick("out"))
@@ -277,7 +283,7 @@ class PropertiesPanel(QWidget):
         self.out_w.editingFinished.connect(lambda: self._style_set("stroke", size=self.out_w.value(), on=True))
         head("Object")
         orow = QHBoxLayout()
-        orow.addWidget(QLabel("Opacity"))
+        orow.addWidget(QLabel(_t("Opacity")))
         self.obj_op = QSlider(Qt.Horizontal)
         self.obj_op.setRange(0, 100)
         self.obj_op.setValue(100)
@@ -302,7 +308,7 @@ class PropertiesPanel(QWidget):
         self.txt = QWidget()
         t = QVBoxLayout(self.txt)
         t.setContentsMargins(0, 6, 0, 0)
-        t.addWidget(QLabel("Text layer"))
+        t.addWidget(QLabel(_t("Text layer")))
         self.font = QFontComboBox()
         self.font.setSizeAdjustPolicy(QFontComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.font.setMinimumContentsLength(6)
@@ -311,7 +317,7 @@ class PropertiesPanel(QWidget):
         self.fsize.setSuffix(" px")
         t.addWidget(self.font)
         t.addWidget(self.fsize)
-        b = QPushButton("Change text")
+        b = QPushButton(_t("Change text"))
         b.clicked.connect(self._text_apply)
         t.addWidget(b)
         v.addWidget(self.txt)
