@@ -47,9 +47,9 @@ class EditActivity : AppCompatActivity() {
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(8)) }
         top.addView(glassButton("✕") { finish() })
         top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        top.addView(glassButton("Undo") { undo.removeLastOrNull()?.let { look = it; refresh() } })
-        top.addView(glassButton("Share") { export(share = true) }.also { (it.layoutParams as? LinearLayout.LayoutParams)?.marginStart = dp(8) })
-        top.addView(glassButton("Save") { export(share = false) }.also { (it.layoutParams as? LinearLayout.LayoutParams)?.marginStart = dp(8) })
+        top.addView(glassButton(tr("Undo")) { undo.removeLastOrNull()?.let { look = it; refresh() } })
+        top.addView(glassButton(tr("Share")) { export(share = true) }.also { (it.layoutParams as? LinearLayout.LayoutParams)?.marginStart = dp(8) })
+        top.addView(glassButton(tr("Save")) { export(share = false) }.also { (it.layoutParams as? LinearLayout.LayoutParams)?.marginStart = dp(8) })
         root.addView(top)
 
         val stage = FrameLayout(this)
@@ -70,7 +70,7 @@ class EditActivity : AppCompatActivity() {
         val uri = intent.data ?: run { finish(); return }
         lifecycleScope.launch {
             preview = withContext(Dispatchers.IO) { runCatching { Edit.load(this@EditActivity, uri, 1600) }.getOrNull() }
-            if (preview == null) { Toast.makeText(this@EditActivity, "Could not open this picture", Toast.LENGTH_LONG).show(); finish(); return@launch }
+            if (preview == null) { Toast.makeText(this@EditActivity, tr("Could not open this picture"), Toast.LENGTH_LONG).show(); finish(); return@launch }
             refresh()
         }
     }
@@ -144,10 +144,10 @@ class EditActivity : AppCompatActivity() {
                 "⇋ Mirror" to { change(look.copy(flipH = !look.flipH, crop = RectF(0f, 0f, 1f, 1f))) },
             )))
             "Adjust" -> {
-                slider("Brightness", look.bright) { look.copy(bright = it) }
-                slider("Contrast", look.contrast) { look.copy(contrast = it) }
-                slider("Colour", look.saturation) { look.copy(saturation = it) }
-                slider("Warmth", look.warmth) { look.copy(warmth = it) }
+                slider(tr("Brightness"), look.bright) { look.copy(bright = it) }
+                slider(tr("Contrast"), look.contrast) { look.copy(contrast = it) }
+                slider(tr("Colour"), look.saturation) { look.copy(saturation = it) }
+                slider(tr("Warmth"), look.warmth) { look.copy(warmth = it) }
             }
             "Filters" -> panel.addView(chipRow(Edit.FILTERS.map { f -> f to { change(look.copy(filter = f)); drawPanel() } }, look.filter))
         }
@@ -174,14 +174,14 @@ class EditActivity : AppCompatActivity() {
         val uri = intent.data ?: return
         if (tool == "Crop") { tool = "Adjust"; drawTools() }
         if (share) { run(uri, png = false, share = true); return }
-        AlertDialog.Builder(this).setTitle("Save as")
+        AlertDialog.Builder(this).setTitle(tr("Save as"))
             .setItems(arrayOf("JPEG (smaller)", "PNG (best quality)")) { _, w -> run(uri, png = w == 1, share = false) }
             .show()
     }
 
     private fun run(uri: android.net.Uri, png: Boolean, share: Boolean) {
         val l = look
-        Toast.makeText(this, "Working…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, tr("Working…"), Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
@@ -197,10 +197,10 @@ class EditActivity : AppCompatActivity() {
                 }.getOrNull()
             }
             when {
-                ok == null -> Toast.makeText(this@EditActivity, "Could not save the picture", Toast.LENGTH_LONG).show()
+                ok == null -> Toast.makeText(this@EditActivity, tr("Could not save the picture"), Toast.LENGTH_LONG).show()
                 share -> startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/jpeg")
                     .putExtra(Intent.EXTRA_STREAM, ok).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share picture"))
-                else -> Toast.makeText(this@EditActivity, "Saved in Pictures › Digonto Images", Toast.LENGTH_LONG).show()
+                else -> Toast.makeText(this@EditActivity, tr("Saved in Pictures › Digonto Images"), Toast.LENGTH_LONG).show()
             }
         }
     }

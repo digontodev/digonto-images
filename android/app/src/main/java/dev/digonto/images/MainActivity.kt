@@ -20,23 +20,23 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Dg.PAPER) }
-        root.addView(header("Digonto Images", "Crop, turn, adjust and filters - on your phone", null))
+        root.addView(header(tr("Digonto Images"), "Crop, turn, adjust and filters - on your phone", null))
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(28), dp(20), dp(20)); gravity = Gravity.CENTER_HORIZONTAL }
         body.addView(TextView(this).apply {
-            text = "Pick a picture to edit.\nThe original is never changed: the result is saved as a new picture in Pictures › Digonto Images."
+            text = tr("Pick a picture to edit.\nThe original is never changed: the result is saved as a new picture in Pictures › Digonto Images.")
             textSize = 15f; setTextColor(Dg.INK); setLineSpacing(0f, 1.2f)
         })
-        body.addView(mainButton("Choose from gallery") {
+        body.addView(mainButton(tr("Choose from gallery")) {
             pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }.lp(MATCH, WRAP, margin = dp(6)).also { (it.layoutParams as LinearLayout.LayoutParams).topMargin = dp(24) })
-        body.addView(plainButton("Open a file…") { camera.launch(arrayOf("image/*")) }.lp(MATCH, WRAP, margin = dp(6)))
+        body.addView(plainButton(tr("Open a file…")) { camera.launch(arrayOf("image/*")) }.lp(MATCH, WRAP, margin = dp(6)))
         body.addView(TextView(this).apply {
-            text = "Tip: in Gallery or Files, use Share › Digonto Images."
+            text = tr("Tip: in Gallery or Files, use Share › Digonto Images.")
             textSize = 13f; setTextColor(Dg.SOFT); setPadding(0, dp(18), 0, 0)
         })
         root.addView(body)
         setContentView(root)
-        if (savedInstanceState == null) Splash.show(this, "Digonto Images")
+        if (savedInstanceState == null) Splash.show(this, tr("Digonto Images"))
         handle(intent)
     }
 
